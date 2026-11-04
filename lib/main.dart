@@ -1,13 +1,16 @@
-import 'pairing_screen.dart';
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:flutter/services.dart';
+
+import 'pairing_screen.dart';
+import 'chat_screen.dart';
+import 'memories_screen.dart';
+import 'notes_screen.dart';
 
 const supabaseUrl = 'https://nthwhpkeoexepzcvvlki.supabase.co';
 const supabaseKey = 'sb_publishable_594r2otVvxWvYPpIkzZW2g_5Ouar_Cg';
-
 
 const purple = Color(0xFF9B87D4);
 final supabase = Supabase.instance.client;
@@ -15,10 +18,7 @@ final supabase = Supabase.instance.client;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Supabase.initialize(
-    url: supabaseUrl,
-    publishableKey: supabaseKey,
-  );
+  await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
 
   runApp(const TogetherApp());
 }
@@ -31,10 +31,51 @@ class TogetherApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Together',
+      themeMode: ThemeMode.system,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: purple),
-        scaffoldBackgroundColor: const Color(0xFFFAF8FF),
+        fontFamily: 'Inter',
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: purple,
+          brightness: Brightness.light,
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF8F7FC),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(26),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white.withValues(alpha: 0.72),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(18),
+            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.8)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(18),
+            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.9)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(18),
+            borderSide: const BorderSide(color: purple, width: 1.6),
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 16,
+          ),
+        ),
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        fontFamily: 'Inter',
+        scaffoldBackgroundColor: const Color(0xFF14131B),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: purple,
+          brightness: Brightness.dark,
+        ),
       ),
       home: const AuthGate(),
     );
@@ -84,9 +125,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void showMessage(String value) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(value)),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
 
   Future<void> submit() async {
@@ -108,8 +147,7 @@ class _AuthScreenState extends State<AuthScreen> {
       return;
     }
 
-    if (isRegister &&
-        userPassword != confirmPassword.text) {
+    if (isRegister && userPassword != confirmPassword.text) {
       showMessage('Parollar bir xil emas.');
       return;
     }
@@ -122,16 +160,11 @@ class _AuthScreenState extends State<AuthScreen> {
           email: userEmail,
           password: userPassword,
           emailRedirectTo: 'together://login-callback',
-          data: {
-          'display_name': name.text.trim(),
-  },
-);
-
+          data: {'display_name': name.text.trim()},
+        );
 
         if (mounted && result.session == null) {
-          showMessage(
-            'Emailingizni tekshiring va tasdiqlang.',
-          );
+          showMessage('Emailingizni tekshiring va tasdiqlang.');
         }
       } else {
         await supabase.auth.signInWithPassword(
@@ -151,130 +184,234 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(26),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 430),
-              child: Column(
-                children: [
-                  const Icon(
-                    Icons.favorite_rounded,
-                    color: purple,
-                    size: 70,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Together',
-                    style: TextStyle(
-                      fontSize: 36,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF403653),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    isRegister
-                        ? 'Create your account'
-                        : 'Welcome back',
-                    style: const TextStyle(color: Colors.grey),
-                  ),
-                  const SizedBox(height: 32),
-
-                  if (isRegister) ...[
-                    TextField(
-                      controller: name,
-                      decoration: const InputDecoration(
-                        labelText: 'Your name',
-                        prefixIcon: Icon(Icons.person_outline),
-                        border: OutlineInputBorder(),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFF8F7FC), Color(0xFFF1EEFF), Color(0xFFEDE5FF)],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(26),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 430),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.38),
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.7),
+                          width: 1.2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: purple.withValues(alpha: 0.12),
+                            blurRadius: 30,
+                            offset: const Offset(0, 16),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-
-                  TextField(
-                    controller: email,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.email_outlined),
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  TextField(
-                    controller: password,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Password',
-                      prefixIcon: Icon(Icons.lock_outline),
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-
-                  if (isRegister) ...[
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: confirmPassword,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Confirm password',
-                        prefixIcon: Icon(Icons.lock_outline),
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 24),
-
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: FilledButton(
-                      onPressed: loading ? null : submit,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: purple,
-                        foregroundColor: Colors.white,
-                      ),
-                      child: loading
-                          ? const CircularProgressIndicator(
-                              color: Colors.white,
-                            )
-                          : Text(
-                              isRegister
-                                  ? 'Create Account'
-                                  : 'Login',
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 86,
+                            height: 86,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFFBAA7F7), Color(0xFF8F7AD8)],
+                              ),
+                              borderRadius: BorderRadius.circular(28),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: purple.withValues(alpha: 0.25),
+                                  blurRadius: 18,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
                             ),
+                            child: const Icon(
+                              Icons.favorite_rounded,
+                              color: Colors.white,
+                              size: 42,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          const Text(
+                            'Together',
+                            style: TextStyle(
+                              fontSize: 36,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF403653),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            isRegister ? 'Create your account' : 'Welcome back',
+                            style: const TextStyle(
+                              color: Colors.grey,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: purple.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.lock_open_rounded,
+                                  size: 16,
+                                  color: purple,
+                                ),
+                                const SizedBox(width: 6),
+                                const Text(
+                                  'Full free • all features unlocked',
+                                  style: TextStyle(
+                                    color: Color(0xFF4F3E75),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
 
-                  const SizedBox(height: 12),
+                    const SizedBox(height: 24),
 
-                  TextButton(
-                    onPressed: loading
-                        ? null
-                        : () {
-                            setState(() {
-                              isRegister = !isRegister;
-                            });
-                          },
-                    child: Text(
-                      isRegister
-                          ? 'Already have an account? Login'
-                          : 'Create a new account',
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                        child: Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.52),
+                            borderRadius: BorderRadius.circular(28),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.7),
+                              width: 1.2,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              if (isRegister) ...[
+                                TextField(
+                                  controller: name,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Your name',
+                                    prefixIcon: Icon(Icons.person_outline),
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                              ],
+
+                              TextField(
+                                controller: email,
+                                keyboardType: TextInputType.emailAddress,
+                                decoration: const InputDecoration(
+                                  labelText: 'Email',
+                                  prefixIcon: Icon(Icons.email_outlined),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+
+                              TextField(
+                                controller: password,
+                                obscureText: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Password',
+                                  prefixIcon: Icon(Icons.lock_outline),
+                                ),
+                              ),
+
+                              if (isRegister) ...[
+                                const SizedBox(height: 14),
+                                TextField(
+                                  controller: confirmPassword,
+                                  obscureText: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Confirm password',
+                                    prefixIcon: Icon(Icons.lock_outline),
+                                  ),
+                                ),
+                              ],
+
+                              const SizedBox(height: 24),
+
+                              SizedBox(
+                                width: double.infinity,
+                                height: 56,
+                                child: FilledButton(
+                                  onPressed: loading ? null : submit,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: purple,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                    elevation: 0,
+                                  ),
+                                  child: loading
+                                      ? const CircularProgressIndicator(
+                                          color: Colors.white,
+                                        )
+                                      : Text(
+                                          isRegister
+                                              ? 'Create Account'
+                                              : 'Login',
+                                        ),
+                                ),
+                              ),
+
+                              const SizedBox(height: 14),
+
+                              TextButton(
+                                onPressed: loading
+                                    ? null
+                                    : () {
+                                        setState(() {
+                                          isRegister = !isRegister;
+                                        });
+                                      },
+                                child: Text(
+                                  isRegister
+                                      ? 'Already have an account? Login'
+                                      : 'Create a new account',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
     );
-  }}
+  }
+}
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -312,8 +449,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (result == null) {
         await supabase.from('profiles').upsert({
           'id': user.id,
-          'display_name':
-              user.userMetadata?['display_name'] ?? '',
+          'display_name': user.userMetadata?['display_name'] ?? '',
           'bio': '',
         });
 
@@ -375,14 +511,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return CircleAvatar(
       radius: radius,
       backgroundColor: const Color(0xFFE7DDFB),
-      backgroundImage:
-          avatarUrl != null ? NetworkImage(avatarUrl!) : null,
+      backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl!) : null,
       child: avatarUrl == null
-          ? Icon(
-              Icons.person_rounded,
-              color: purple,
-              size: radius,
-            )
+          ? Icon(Icons.person_rounded, color: purple, size: radius)
           : null,
     );
   }
@@ -402,10 +533,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 5),
         Text(
           subtitle,
-          style: const TextStyle(
-            color: Colors.black54,
-            fontSize: 14,
-          ),
+          style: const TextStyle(color: Colors.black54, fontSize: 14),
         ),
       ],
     );
@@ -418,54 +546,70 @@ class _HomeScreenState extends State<HomeScreen> {
     Color color,
     VoidCallback onTap,
   ) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(17),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(23),
-          border: Border.all(
-            color: const Color(0xFFECE5F7),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: purple.withValues(alpha: 0.06),
-              blurRadius: 15,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 47,
-              height: 47,
+    return AnimatedScale(
+      duration: const Duration(milliseconds: 220),
+      scale: 1,
+      child: GestureDetector(
+        onTap: onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(26),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              padding: const EdgeInsets.all(17),
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(16),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.76),
+                    Colors.white.withValues(alpha: 0.56),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.72),
+                  width: 1.2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.15),
+                    blurRadius: 22,
+                    offset: const Offset(0, 12),
+                  ),
+                ],
               ),
-              child: Icon(icon, color: color, size: 25),
-            ),
-            const SizedBox(height: 15),
-            Text(
-              title,
-              style: TextStyle(
-                color: darkText,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(icon, color: color, size: 25),
+                  ),
+                  const SizedBox(height: 15),
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: darkText,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(color: Colors.black54, fontSize: 12),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 5),
-            Text(
-              subtitle,
-              style: const TextStyle(
-                color: Colors.black54,
-                fontSize: 12,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -522,94 +666,95 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 28),
 
           // Main Together card
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(23),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [
-                  Color(0xFFB6A2E8),
-                  Color(0xFF8E79CA),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: [
-                BoxShadow(
-                  color: purple.withValues(alpha: 0.25),
-                  blurRadius: 22,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  Icons.favorite_rounded,
-                  color: Colors.white,
-                  size: 35,
-                ),
-                const SizedBox(height: 18),
-                const Text(
-                  'Your shared world',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(30),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(23),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFB9A9F1), Color(0xFF8F7AD8)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'A special space for two people.',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14,
+                  borderRadius: BorderRadius.circular(30),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.38),
+                    width: 1.2,
                   ),
-                ),
-                const SizedBox(height: 22),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 15,
-                    vertical: 11,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.4),
+                  boxShadow: [
+                    BoxShadow(
+                      color: purple.withValues(alpha: 0.22),
+                      blurRadius: 28,
+                      offset: const Offset(0, 12),
                     ),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.people_alt_rounded,
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.favorite_rounded,
+                      color: Colors.white,
+                      size: 35,
+                    ),
+                    const SizedBox(height: 18),
+                    const Text(
+                      'Your shared world',
+                      style: TextStyle(
                         color: Colors.white,
-                        size: 18,
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
                       ),
-                      SizedBox(width: 8),
-                      Text(
-                        'Connect your person',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'A special space for two people.',
+                      style: TextStyle(color: Colors.white70, fontSize: 14),
+                    ),
+                    const SizedBox(height: 22),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 15,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.38),
                         ),
                       ),
-                    ],
-                  ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.people_alt_rounded,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Connect your person',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
 
           const SizedBox(height: 30),
 
-          sectionTitle(
-            'Your space',
-            'Everything important in one place.',
-          ),
+          sectionTitle('Your space', 'Everything important in one place.'),
 
           const SizedBox(height: 18),
 
@@ -655,63 +800,47 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 25),
 
           InkWell(
-  onTap: () {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const PairingScreen(),
-      ),
-    );
-  },
-  borderRadius: BorderRadius.circular(15),
-  child: Container(
-    padding: const EdgeInsets.symmetric(
-      horizontal: 15,
-      vertical: 11,
-    ),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.2),
-      borderRadius: BorderRadius.circular(15),
-      border: Border.all(
-        color: Colors.white.withValues(alpha: 0.4),
-      ),
-    ),
-    child: const Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          Icons.people_alt_rounded,
-          color: Colors.white,
-          size: 18,
-        ),
-        SizedBox(width: 8),
-        Text(
-          'Connect your person',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const PairingScreen()),
+              );
+            },
+            borderRadius: BorderRadius.circular(15),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.people_alt_rounded, color: Colors.white, size: 18),
+                  SizedBox(width: 8),
+                  Text(
+                    'Connect your person',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-      ],
-    ),
-  ),
-),
         ],
       ),
     );
   }
 
   void showComingSoon(String title) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$title is coming soon!')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('$title is coming soon!')));
   }
 
-  Widget placeholderPage(
-    String title,
-    String subtitle,
-    IconData icon,
-  ) {
+  Widget placeholderPage(String title, String subtitle, IconData icon) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(30),
@@ -725,11 +854,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: lightPurple,
                 borderRadius: BorderRadius.circular(32),
               ),
-              child: Icon(
-                icon,
-                color: purple,
-                size: 50,
-              ),
+              child: Icon(icon, color: purple, size: 50),
             ),
             const SizedBox(height: 25),
             Text(
@@ -744,18 +869,12 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.black54,
-                fontSize: 15,
-              ),
+              style: const TextStyle(color: Colors.black54, fontSize: 15),
             ),
             const SizedBox(height: 20),
             const Text(
               'Coming soon ✨',
-              style: TextStyle(
-                color: purple,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(color: purple, fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -838,37 +957,28 @@ class _HomeScreenState extends State<HomeScreen> {
       Icons.person_rounded,
     ];
 
-    final labels = [
-      'Home',
-      'Chat',
-      'Memories',
-      'Notes',
-      'Profile',
-    ];
+    final labels = ['Home', 'Chat', 'Memories', 'Notes', 'Profile'];
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(32),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 5,
-              vertical: 10,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(28),
+              color: Colors.white.withValues(alpha: 0.52),
+              borderRadius: BorderRadius.circular(32),
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.9),
-                width: 1.4,
+                color: Colors.white.withValues(alpha: 0.8),
+                width: 1.2,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: purple.withValues(alpha: 0.12),
-                  blurRadius: 25,
-                  offset: const Offset(0, 7),
+                  color: purple.withValues(alpha: 0.14),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
                 ),
               ],
             ),
@@ -883,7 +993,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       setState(() => selectedIndex = index);
                     },
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
                       padding: const EdgeInsets.symmetric(
                         vertical: 8,
                         horizontal: 2,
@@ -892,17 +1003,26 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: selected
                             ? purple.withValues(alpha: 0.16)
                             : Colors.transparent,
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(22),
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            icons[index],
-                            color: selected
-                                ? purple
-                                : Colors.black45,
-                            size: 23,
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? Colors.white.withValues(alpha: 0.72)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Icon(
+                              icons[index],
+                              color: selected ? purple : Colors.black45,
+                              size: 23,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           Text(
@@ -913,9 +1033,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               fontWeight: selected
                                   ? FontWeight.bold
                                   : FontWeight.w500,
-                              color: selected
-                                  ? purple
-                                  : Colors.black54,
+                              color: selected ? purple : Colors.black54,
                             ),
                           ),
                         ],
@@ -935,9 +1053,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     if (loading) {
       return const Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(color: purple),
-        ),
+        body: Center(child: CircularProgressIndicator(color: purple)),
       );
     }
 
@@ -968,32 +1084,82 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final pages = [
       homePage(),
-      placeholderPage(
-        'Your Chat',
-        'A private place for your conversations.',
-        Icons.chat_bubble_rounded,
-      ),
-      placeholderPage(
-        'Memories',
-        'Keep your favorite moments together.',
-        Icons.photo_library_rounded,
-      ),
-      placeholderPage(
-        'Your Notes',
-        'Save thoughts and little reminders.',
-        Icons.sticky_note_2_rounded,
-      ),
+      const ChatScreen(),
+      const MemoriesScreen(),
+      const NotesScreen(),
       profilePage(),
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFAF8FF),
+      backgroundColor: const Color(0xFFF8F7FC),
       extendBody: true,
-      body: SafeArea(
-        bottom: false,
-        child: IndexedStack(
-          index: selectedIndex,
-          children: pages,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFFF8F7FC), Color(0xFFF3F0FF)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -70,
+              right: -30,
+              child: Container(
+                width: 200,
+                height: 200,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFFB9A8F3).withValues(alpha: 0.35),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: 80,
+              left: -40,
+              child: Container(
+                width: 180,
+                height: 180,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFFE8C7E7).withValues(alpha: 0.22),
+                ),
+              ),
+            ),
+            SafeArea(
+              bottom: false,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 420),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) {
+                  return FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position:
+                          Tween<Offset>(
+                                begin: const Offset(0.08, 0),
+                                end: Offset.zero,
+                              )
+                              .chain(CurveTween(curve: Curves.easeOutCubic))
+                              .animate(animation),
+                      child: ScaleTransition(
+                        scale: Tween<double>(begin: 0.97, end: 1)
+                            .chain(CurveTween(curve: Curves.easeOutCubic))
+                            .animate(animation),
+                        child: child,
+                      ),
+                    ),
+                  );
+                },
+                child: KeyedSubtree(
+                  key: ValueKey<int>(selectedIndex),
+                  child: pages[selectedIndex],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
       bottomNavigationBar: glassNavbar(),
@@ -1026,227 +1192,333 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late TextEditingController nameController;
   late TextEditingController bioController;
   late TextEditingController phoneController;
-final picker = ImagePicker();
-late String selectedEmoji; String? avatarPath; String? avatarUrl;
-bool saving = false; bool uploading = false;
-final emojis = [ '😊', '🥰', '❤️', '😍', '😴', '😂', '🥺', '😎', '🤔', '😭', '🔥', '🌸', '✨', '💗', '🫶', '🌙', ];
-@override void initState() { super.initState();
-nameController =
-    TextEditingController(text: widget.initialName);
-bioController =
-    TextEditingController(text: widget.initialBio);
-phoneController =
-    TextEditingController(text: widget.initialPhone);
+  final picker = ImagePicker();
+  late String selectedEmoji;
+  String? avatarPath;
+  String? avatarUrl;
+  bool saving = false;
+  bool uploading = false;
+  final emojis = [
+    '😊',
+    '🥰',
+    '❤️',
+    '😍',
+    '😴',
+    '😂',
+    '🥺',
+    '😎',
+    '🤔',
+    '😭',
+    '🔥',
+    '🌸',
+    '✨',
+    '💗',
+    '🫶',
+    '🌙',
+  ];
+  @override
+  void initState() {
+    super.initState();
+    nameController = TextEditingController(text: widget.initialName);
+    bioController = TextEditingController(text: widget.initialBio);
+    phoneController = TextEditingController(text: widget.initialPhone);
 
-selectedEmoji = emojis.contains(widget.initialEmoji)
-    ? widget.initialEmoji
-    : '😊';
+    selectedEmoji = emojis.contains(widget.initialEmoji)
+        ? widget.initialEmoji
+        : '😊';
 
-avatarPath = widget.initialAvatarPath;
+    avatarPath = widget.initialAvatarPath;
 
-loadAvatar();
-}
-Future<void> loadAvatar() async { if (avatarPath == null) return;
-try {
-  final url = await supabase.storage
-      .from('avatars')
-      .createSignedUrl(avatarPath!, 3600);
-
-  if (mounted) {
-    setState(() => avatarUrl = url);
+    loadAvatar();
   }
-} catch (_) {}
-}
-Future<void> pickAvatar(ImageSource source) async { try { final image = await picker.pickImage( source: source, imageQuality: 85, maxWidth: 1200, );
-  if (image == null) return;
 
-  setState(() => uploading = true);
+  Future<void> loadAvatar() async {
+    if (avatarPath == null) return;
+    try {
+      final url = await supabase.storage
+          .from('avatars')
+          .createSignedUrl(avatarPath!, 3600);
 
-  final user = supabase.auth.currentUser!;
-  final extension =
-      image.name.split('.').last.toLowerCase();
+      if (mounted) {
+        setState(() => avatarUrl = url);
+      }
+    } catch (_) {}
+  }
 
-  final ext = ['jpg', 'jpeg', 'png', 'webp']
-          .contains(extension)
-      ? extension
-      : 'jpg';
+  Future<void> pickAvatar(ImageSource source) async {
+    try {
+      final image = await picker.pickImage(
+        source: source,
+        imageQuality: 85,
+        maxWidth: 1200,
+      );
+      if (image == null) return;
 
-  final contentType = ext == 'png'
-      ? 'image/png'
-      : ext == 'webp'
+      setState(() => uploading = true);
+
+      final user = supabase.auth.currentUser!;
+      final extension = image.name.split('.').last.toLowerCase();
+
+      final ext = ['jpg', 'jpeg', 'png', 'webp'].contains(extension)
+          ? extension
+          : 'jpg';
+
+      final contentType = ext == 'png'
+          ? 'image/png'
+          : ext == 'webp'
           ? 'image/webp'
           : 'image/jpeg';
 
-  final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
 
-  final path = '${user.id}/avatar_$timestamp.$ext';
-  final bytes = await image.readAsBytes();
+      final path = '${user.id}/avatar_$timestamp.$ext';
+      final bytes = await image.readAsBytes();
 
-  await supabase.storage.from('avatars').uploadBinary(
-  path,
-  bytes,
-  fileOptions: FileOptions(
-    contentType: contentType,
-    upsert: true,
-  ),
-);
-  final url = await supabase.storage
-      .from('avatars')
-      .createSignedUrl(path, 3600);
+      await supabase.storage
+          .from('avatars')
+          .uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(contentType: contentType, upsert: true),
+          );
+      final url = await supabase.storage
+          .from('avatars')
+          .createSignedUrl(path, 3600);
 
-  if (!mounted) return;
+      if (!mounted) return;
 
-  setState(() {
-    avatarPath = path;
-    avatarUrl = url;
-    uploading = false;
-  });
-} catch (e) {
-  if (!mounted) return;
+      setState(() {
+        avatarPath = path;
+        avatarUrl = url;
+        uploading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
 
-  setState(() => uploading = false);
+      setState(() => uploading = false);
 
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text('Image error: $e')),
-  );
-}
-}
-void showPhotoOptions() { showModalBottomSheet( context: context, builder: (context) { return SafeArea( child: Wrap( children: [ ListTile( leading: const Icon(Icons.photo_library), title: const Text('Choose from gallery'), onTap: () { Navigator.pop(context); pickAvatar(ImageSource.gallery); }, ), ListTile( leading: const Icon(Icons.camera_alt), title: const Text('Take a photo'), onTap: () { Navigator.pop(context); pickAvatar(ImageSource.camera); }, ), if (avatarPath != null) ListTile( leading: const Icon(Icons.delete_outline), title: const Text('Remove current photo'), onTap: () { Navigator.pop(context); setState(() { avatarPath = null; avatarUrl = null; }); }, ), ], ), ); }, ); }
-Future<void> saveProfile() async { final name = nameController.text.trim();
-if (name.isEmpty) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('Enter your name')),
-  );
-  return;
-}
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Image error: $e')));
+    }
+  }
 
-setState(() => saving = true);
-
-try {
-  final user = supabase.auth.currentUser!;
-
-  await supabase.from('profiles').upsert({
-    'id': user.id,
-    'display_name': name,
-    'bio': bioController.text.trim(),
-    'phone_number': phoneController.text.trim(),
-    'emoji_status': selectedEmoji,
-    'avatar_path': avatarPath,
-    'updated_at': DateTime.now().toUtc().toIso8601String(),
-  });
-
-  if (!mounted) return;
-
-  Navigator.pop(context, true);
-} catch (e) {
-  if (!mounted) return;
-
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text('Save error: $e')),
-  );
-} finally {
-  if (mounted) setState(() => saving = false);
-}
-}
-@override void dispose() { nameController.dispose(); bioController.dispose(); phoneController.dispose(); super.dispose(); }
-@override Widget build(BuildContext context) { return Scaffold( appBar: AppBar( title: const Text('Edit Profile'), ), body: SingleChildScrollView( padding: const EdgeInsets.all(24), child: Column( children: [ GestureDetector( onTap: uploading ? null : showPhotoOptions, child: Stack( alignment: Alignment.bottomRight, children: [ CircleAvatar( radius: 65, backgroundColor: const Color(0xFFECE5FA), backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl!) : null, child: uploading ? const CircularProgressIndicator() : avatarUrl == null ? const Icon( Icons.person, size: 70, color: purple, ) : null, ), const CircleAvatar( radius: 20, backgroundColor: purple, child: Icon( Icons.camera_alt, color: Colors.white, size: 20, ), ), ], ), ), const SizedBox(height: 10), const Text('Tap photo to change'), const SizedBox(height: 28),
-        TextField(
-          controller: nameController,
-          maxLength: 40,
-          decoration: const InputDecoration(
-            labelText: 'Your name',
-            prefixIcon: Icon(Icons.person_outline),
-            border: OutlineInputBorder(),
+  void showPhotoOptions() {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) {
+        return SafeArea(
+          child: Wrap(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library),
+                title: const Text('Choose from gallery'),
+                onTap: () {
+                  Navigator.pop(context);
+                  pickAvatar(ImageSource.gallery);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.camera_alt),
+                title: const Text('Take a photo'),
+                onTap: () {
+                  Navigator.pop(context);
+                  pickAvatar(ImageSource.camera);
+                },
+              ),
+              if (avatarPath != null)
+                ListTile(
+                  leading: const Icon(Icons.delete_outline),
+                  title: const Text('Remove current photo'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() {
+                      avatarPath = null;
+                      avatarUrl = null;
+                    });
+                  },
+                ),
+            ],
           ),
+        );
+      },
+    );
+  }
+
+  Future<void> saveProfile() async {
+    final name = nameController.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Enter your name')));
+      return;
+    }
+
+    setState(() => saving = true);
+
+    try {
+      final user = supabase.auth.currentUser!;
+
+      await supabase.from('profiles').upsert({
+        'id': user.id,
+        'display_name': name,
+        'bio': bioController.text.trim(),
+        'phone_number': phoneController.text.trim(),
+        'emoji_status': selectedEmoji,
+        'avatar_path': avatarPath,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+
+      if (!mounted) return;
+
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Save error: $e')));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    bioController.dispose();
+    phoneController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Edit Profile')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            GestureDetector(
+              onTap: uploading ? null : showPhotoOptions,
+              child: Stack(
+                alignment: Alignment.bottomRight,
+                children: [
+                  CircleAvatar(
+                    radius: 65,
+                    backgroundColor: const Color(0xFFECE5FA),
+                    backgroundImage: avatarUrl != null
+                        ? NetworkImage(avatarUrl!)
+                        : null,
+                    child: uploading
+                        ? const CircularProgressIndicator()
+                        : avatarUrl == null
+                        ? const Icon(Icons.person, size: 70, color: purple)
+                        : null,
+                  ),
+                  const CircleAvatar(
+                    radius: 20,
+                    backgroundColor: purple,
+                    child: Icon(
+                      Icons.camera_alt,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Text('Tap photo to change'),
+            const SizedBox(height: 28),
+            TextField(
+              controller: nameController,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                labelText: 'Your name',
+                prefixIcon: Icon(Icons.person_outline),
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            TextField(
+              controller: phoneController,
+              keyboardType: TextInputType.phone,
+              maxLength: 20,
+              decoration: const InputDecoration(
+                labelText: 'Phone number',
+                hintText: '+998 90 123 45 67',
+                prefixIcon: Icon(Icons.phone),
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            TextField(
+              controller: bioController,
+              maxLength: 150,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'About me',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'My mood',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: emojis.map((emoji) {
+                final selected = selectedEmoji == emoji;
+
+                return GestureDetector(
+                  onTap: () {
+                    setState(() => selectedEmoji = emoji);
+                  },
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? const Color(0xFFE6DDF8)
+                          : const Color(0xFFF5F2FA),
+                      borderRadius: BorderRadius.circular(14),
+                      border: selected
+                          ? Border.all(color: purple, width: 2)
+                          : null,
+                    ),
+                    child: Text(emoji, style: const TextStyle(fontSize: 25)),
+                  ),
+                );
+              }).toList(),
+            ),
+
+            const SizedBox(height: 30),
+
+            SizedBox(
+              width: double.infinity,
+              height: 54,
+              child: FilledButton(
+                onPressed: saving || uploading ? null : saveProfile,
+                child: saving
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Text('Save Profile'),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 16),
-
-        TextField(
-          controller: phoneController,
-          keyboardType: TextInputType.phone,
-          maxLength: 20,
-          decoration: const InputDecoration(
-            labelText: 'Phone number',
-            hintText: '+998 90 123 45 67',
-            prefixIcon: Icon(Icons.phone),
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        TextField(
-          controller: bioController,
-          maxLength: 150,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'About me',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 20),
-
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            'My mood',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
- children: emojis.map((emoji) {
-  final selected = selectedEmoji == emoji;
-
-  return GestureDetector(
-    onTap: () {
-      setState(() => selectedEmoji = emoji);
-    },
-    child: Container(
-      width: 48,
-      height: 48,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: selected
-            ? const Color(0xFFE6DDF8)
-            : const Color(0xFFF5F2FA),
-        borderRadius: BorderRadius.circular(14),
-        border: selected
-            ? Border.all(color: purple, width: 2)
-            : null,
       ),
-      child: Text(
-        emoji,
-        style: const TextStyle(fontSize: 25),
-      ),
-    ),
-  );
-}).toList(),
-        ),
-
-        const SizedBox(height: 30),
-
-        SizedBox(
-          width: double.infinity,
-          height: 54,
-          child: FilledButton(
-            onPressed: saving || uploading
-                ? null
-                : saveProfile,
-            child: saving
-                ? const CircularProgressIndicator(
-                    color: Colors.white,
-                  )
-                : const Text('Save Profile'),
-          ),
-        ),
-      ],
-    ),
-  ),
-);
-} }
+    );
+  }
+}
 // class PairingScreen extends StatelessWidget {
 //   const PairingScreen({super.key});
 
