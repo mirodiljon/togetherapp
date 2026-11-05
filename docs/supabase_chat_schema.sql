@@ -43,12 +43,8 @@ WITH CHECK (
 );
 
 DROP POLICY IF EXISTS "Couple members can update messages" ON public.messages;
-CREATE POLICY "Couple members can update messages"
-ON public.messages FOR UPDATE
-TO authenticated
-USING (
-    couple_id = public.get_my_couple_id()
-);
+REVOKE UPDATE ON public.messages FROM authenticated;
+REVOKE UPDATE (is_read, read_at) ON public.messages FROM authenticated;
 
 DROP POLICY IF EXISTS "Sender can delete messages" ON public.messages;
 CREATE POLICY "Sender can delete messages"
@@ -56,6 +52,7 @@ ON public.messages FOR DELETE
 TO authenticated
 USING (
     sender_id = auth.uid()
+    AND couple_id = public.get_my_couple_id()
 );
 
 -- 4. Enable Supabase Realtime for messages table
@@ -76,30 +73,59 @@ CREATE OR REPLACE FUNCTION public.mark_messages_as_read(p_couple_id UUID)
 RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
+DECLARE
+    v_couple_id UUID;
 BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Authenticated user is required.'
+            USING ERRCODE = '42501';
+    END IF;
+
+    v_couple_id := public.get_my_couple_id();
+    IF v_couple_id IS NULL OR p_couple_id IS DISTINCT FROM v_couple_id THEN
+        RAISE EXCEPTION 'You are not a member of this couple.'
+            USING ERRCODE = '42501';
+    END IF;
+
     UPDATE public.messages
     SET is_read = TRUE,
-        read_at = TIMEZONE('utc', NOW())
-    WHERE couple_id = p_couple_id
-      AND sender_id != auth.uid()
+        read_at = NOW()
+    WHERE couple_id = v_couple_id
+      AND sender_id <> auth.uid()
       AND is_read = FALSE;
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.mark_messages_as_read(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.mark_messages_as_read(UUID) TO authenticated;
+
 -- 6. Storage bucket for chat media (images, audio, videos)
 INSERT INTO storage.buckets (id, name, public)
-VALUES ('chat-attachments', 'chat-attachments', true)
-ON CONFLICT (id) DO NOTHING;
+VALUES ('chat-attachments', 'chat-attachments', false)
+ON CONFLICT (id) DO UPDATE SET public = false;
+
+UPDATE public.messages
+SET media_url = substring(
+    media_url FROM '/storage/v1/object/public/chat-attachments/(.*)$'
+)
+WHERE media_url LIKE '%/storage/v1/object/public/chat-attachments/%';
 
 DROP POLICY IF EXISTS "Authenticated users can upload chat media" ON storage.objects;
 CREATE POLICY "Authenticated users can upload chat media"
 ON storage.objects FOR INSERT
 TO authenticated
-WITH CHECK (bucket_id = 'chat-attachments');
+WITH CHECK (
+    bucket_id = 'chat-attachments'
+    AND (storage.foldername(name))[1] = public.get_my_couple_id()::TEXT
+);
 
 DROP POLICY IF EXISTS "Authenticated users can view chat media" ON storage.objects;
 CREATE POLICY "Authenticated users can view chat media"
 ON storage.objects FOR SELECT
 TO authenticated
-USING (bucket_id = 'chat-attachments');
+USING (
+    bucket_id = 'chat-attachments'
+    AND (storage.foldername(name))[1] = public.get_my_couple_id()::TEXT
+);

@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class NoteItem {
   final String id;
@@ -40,10 +43,12 @@ class NotesScreen extends StatefulWidget {
 }
 
 class _NotesScreenState extends State<NotesScreen> {
-  final TextEditingController _controller = TextEditingController();
-  final _storageKey = 'together_notes_v1';
   final List<NoteItem> _notes = [];
   bool _isLoading = true;
+  bool _isSaving = false;
+
+  String get _storageKey =>
+      'together_notes_v1_${Supabase.instance.client.auth.currentUser?.id ?? 'guest'}';
 
   @override
   void initState() {
@@ -53,55 +58,86 @@ class _NotesScreenState extends State<NotesScreen> {
 
   @override
   void dispose() {
-    _controller.dispose();
     super.dispose();
   }
 
   Future<void> _loadNotes() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getStringList(_storageKey) ?? <String>[];
-
-    if (!mounted) return;
-
-    setState(() {
-      _notes
-        ..clear()
-        ..addAll(
-          raw.map(
-            (text) => NoteItem(
-              id: DateTime.now().microsecondsSinceEpoch.toString(),
-              text: text,
-              createdAt: DateTime.now(),
-            ),
-          ),
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedNotes = prefs.getStringList(_storageKey);
+      final legacyNotes = savedNotes == null
+          ? prefs.getStringList('together_notes_v1')
+          : null;
+      final raw = savedNotes ?? legacyNotes ?? <String>[];
+      final isLegacyStorage = legacyNotes != null;
+      var needsMigration = false;
+      final loaded = raw.indexed.map((entry) {
+        final (index, value) = entry;
+        try {
+          final decoded = jsonDecode(value);
+          if (decoded is Map) {
+            return NoteItem.fromJson(Map<String, dynamic>.from(decoded));
+          }
+        } on FormatException {
+          needsMigration = true;
+        }
+        return NoteItem(
+          id: '${DateTime.now().microsecondsSinceEpoch}-$index',
+          text: value,
+          createdAt: DateTime.now(),
         );
-      _isLoading = false;
-    });
+      }).toList();
+
+      if (!mounted) return;
+      setState(() {
+        _notes
+          ..clear()
+          ..addAll(loaded);
+        _isLoading = false;
+      });
+      if (needsMigration || isLegacyStorage) await _saveNotes();
+      if (isLegacyStorage) await prefs.remove('together_notes_v1');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Eslatmalarni ochib bo‘lmadi: $error')),
+      );
+    }
   }
 
   Future<void> _saveNotes() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(
       _storageKey,
-      _notes.map((note) => note.text).toList(),
+      _notes.map((note) => jsonEncode(note.toJson())).toList(),
     );
   }
 
   Future<void> _deleteNote(int index) async {
+    final deleted = _notes[index];
     setState(() {
       _notes.removeAt(index);
     });
 
-    await _saveNotes();
+    try {
+      await _saveNotes();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _notes.insert(index, deleted));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Eslatmani o‘chirib bo‘lmadi: $error')),
+      );
+    }
   }
 
-  void _openComposer() {
-    showDialog<void>(
+  Future<void> _openComposer() async {
+    final controller = TextEditingController();
+    final text = await showDialog<String>(
       context: context,
       builder: (dialogContext) {
-        final controller = TextEditingController();
         return AlertDialog(
-          backgroundColor: Colors.white,
+          backgroundColor: Theme.of(context).colorScheme.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
           ),
@@ -111,7 +147,7 @@ class _NotesScreenState extends State<NotesScreen> {
             maxLines: 5,
             minLines: 3,
             decoration: const InputDecoration(
-              hintText: 'Dushundizmi, yozing...',
+              hintText: 'O‘ylaganingizni yozing...',
               border: OutlineInputBorder(),
             ),
           ),
@@ -121,27 +157,38 @@ class _NotesScreenState extends State<NotesScreen> {
               child: const Text('Bekor qilish'),
             ),
             FilledButton(
-              onPressed: () {
-                final text = controller.text.trim();
-                if (text.isNotEmpty) {
-                  final note = NoteItem(
-                    id: DateTime.now().microsecondsSinceEpoch.toString(),
-                    text: text,
-                    createdAt: DateTime.now(),
-                  );
-                  setState(() => _notes.insert(0, note));
-                  _saveNotes();
-                }
-                if (Navigator.of(dialogContext).mounted) {
-                  Navigator.of(dialogContext).pop();
-                }
-              },
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(controller.text.trim()),
               child: const Text('Saqlash'),
             ),
           ],
         );
       },
     );
+    controller.dispose();
+
+    if (text == null || text.isEmpty || !mounted) return;
+    final note = NoteItem(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      text: text,
+      createdAt: DateTime.now(),
+    );
+    setState(() {
+      _isSaving = true;
+      _notes.insert(0, note);
+    });
+    try {
+      await _saveNotes();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _notes.removeWhere((item) => item.id == note.id));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Eslatmani saqlab bo‘lmadi: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override
@@ -155,14 +202,7 @@ class _NotesScreenState extends State<NotesScreen> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F7FC),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openComposer,
-        backgroundColor: const Color(0xFF8B78D6),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Eslatma'),
-      ),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 24, 20, 120),
@@ -188,18 +228,33 @@ class _NotesScreenState extends State<NotesScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Notes',
+                          'Eslatmalar',
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.bold,
-                            color: const Color(0xFF2F2144),
+                            color: theme.colorScheme.onSurface,
                           ),
                         ),
-                        const Text(
+                        Text(
                           'Kichik fikrlar va xotiralar',
-                          style: TextStyle(color: Colors.black54),
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.62,
+                            ),
+                          ),
                         ),
                       ],
                     ),
+                  ),
+                  IconButton.filled(
+                    onPressed: _isSaving ? null : _openComposer,
+                    tooltip: 'Yangi eslatma qo‘shish',
+                    icon: _isSaving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.add_rounded),
                   ),
                 ],
               ),
@@ -210,10 +265,10 @@ class _NotesScreenState extends State<NotesScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.72),
+                        color: theme.colorScheme.surface,
                         borderRadius: BorderRadius.circular(24),
                       ),
-                      child: const Column(
+                      child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
@@ -227,14 +282,18 @@ class _NotesScreenState extends State<NotesScreen> {
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF2F2144),
+                              color: theme.colorScheme.onSurface,
                             ),
                           ),
                           SizedBox(height: 8),
                           Text(
-                            'Pastdagi + tugmasi bilan yangi eslatma yarating.',
+                            'Yuqoridagi + tugmasi bilan yangi eslatma yozing.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.black54),
+                            style: TextStyle(
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.62,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -249,15 +308,17 @@ class _NotesScreenState extends State<NotesScreen> {
                         const SizedBox(height: 12),
                     itemBuilder: (context, index) {
                       final note = _notes[index];
-                      final formattedDate = DateFormat('dd MMM, HH:mm')
+                      final formattedDate = DateFormat('dd.MM.yyyy, HH:mm')
                           .format(note.createdAt);
 
                       return Container(
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.8),
+                          color: theme.colorScheme.surface,
                           borderRadius: BorderRadius.circular(22),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.8),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.08,
+                            ),
                           ),
                           boxShadow: [
                             BoxShadow(
@@ -282,17 +343,19 @@ class _NotesScreenState extends State<NotesScreen> {
                                 const SizedBox(width: 6),
                                 Text(
                                   formattedDate,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
-                                    color: Colors.black54,
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.62),
                                   ),
                                 ),
                                 const Spacer(),
                                 IconButton(
                                   onPressed: () => _deleteNote(index),
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.delete_outline_rounded,
-                                    color: Colors.black54,
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.62),
                                   ),
                                   tooltip: 'O‘chirish',
                                 ),
@@ -301,8 +364,8 @@ class _NotesScreenState extends State<NotesScreen> {
                             const SizedBox(height: 8),
                             Text(
                               note.text,
-                              style: const TextStyle(
-                                color: Color(0xFF2F2144),
+                              style: TextStyle(
+                                color: theme.colorScheme.onSurface,
                                 fontSize: 15,
                                 height: 1.5,
                               ),

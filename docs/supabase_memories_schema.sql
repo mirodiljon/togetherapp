@@ -78,23 +78,36 @@ END $$;
 
 -- 4. Storage Bucket for memories
 INSERT INTO storage.buckets (id, name, public)
-VALUES ('memories', 'memories', true)
-ON CONFLICT (id) DO NOTHING;
+VALUES ('memories', 'memories', false)
+ON CONFLICT (id) DO UPDATE SET public = false;
 
 DROP POLICY IF EXISTS "Authenticated users can upload memories" ON storage.objects;
-CREATE POLICY "Authenticated users can upload memories"
+DROP POLICY IF EXISTS "Authenticated users can view memories" ON storage.objects;
+DROP POLICY IF EXISTS "Authenticated users can delete memories" ON storage.objects;
+DROP POLICY IF EXISTS "memories_pair_insert" ON storage.objects;
+DROP POLICY IF EXISTS "memories_pair_select" ON storage.objects;
+DROP POLICY IF EXISTS "memories_pair_delete" ON storage.objects;
+
+CREATE POLICY "memories_pair_insert"
 ON storage.objects FOR INSERT
 TO authenticated
-WITH CHECK (bucket_id = 'memories');
+WITH CHECK (
+    bucket_id = 'memories'
+    AND (storage.foldername(name))[1] = public.get_my_couple_id()::TEXT
+);
 
-DROP POLICY IF EXISTS "Authenticated users can view memories" ON storage.objects;
-CREATE POLICY "Authenticated users can view memories"
+CREATE POLICY "memories_pair_select"
 ON storage.objects FOR SELECT
 TO authenticated
-USING (bucket_id = 'memories');
+USING (
+    bucket_id = 'memories'
+    AND (storage.foldername(name))[1] = public.get_my_couple_id()::TEXT
+);
 
-DROP POLICY IF EXISTS "Authenticated users can delete memories" ON storage.objects;
-CREATE POLICY "Authenticated users can delete memories"
+CREATE POLICY "memories_pair_delete"
 ON storage.objects FOR DELETE
 TO authenticated
-USING (bucket_id = 'memories');
+USING (
+    bucket_id = 'memories'
+    AND (storage.foldername(name))[1] = public.get_my_couple_id()::TEXT
+);

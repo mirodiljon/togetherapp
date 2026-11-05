@@ -8,21 +8,24 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'pairing_screen.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key});
+  const ChatScreen({this.isActive = true, this.onBack, super.key});
+
+  final bool isActive;
+  final VoidCallback? onBack;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final supabase = Supabase.instance.client;
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final ImagePicker _picker = ImagePicker();
 
   static const Color purple = Color(0xFF9B87D4);
-  static const Color darkText = Color(0xFF302746);
-  static const Color lightBg = Color(0xFFFAF8FF);
+  Color get darkText => Theme.of(context).colorScheme.onSurface;
+  Color get lightBg => Theme.of(context).scaffoldBackgroundColor;
 
   bool _loading = true;
   bool _isPaired = false;
@@ -32,19 +35,40 @@ class _ChatScreenState extends State<ChatScreen> {
   List<Map<String, dynamic>> _messages = [];
   RealtimeChannel? _chatChannel;
   bool _isPartnerTyping = false;
+  bool _sendingMessage = false;
   Timer? _typingTimer;
   Timer? _stopTypingDebounce;
   bool _uploadingMedia = false;
+  bool _appResumed = true;
   String? _tableMissingError;
+  final Map<String, _CachedSignedUrl> _signedMediaUrls = {};
+  final Map<String, _CachedSignedUrl> _partnerAvatarUrls = {};
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initChat();
   }
 
   @override
+  void didUpdateWidget(covariant ChatScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive) {
+      _markMessagesReadIfVisible();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final wasResumed = _appResumed;
+    _appResumed = state == AppLifecycleState.resumed;
+    if (!wasResumed && _appResumed) _markMessagesReadIfVisible();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _textController.dispose();
     _scrollController.dispose();
     _typingTimer?.cancel();
@@ -78,7 +102,7 @@ class _ChatScreenState extends State<ChatScreen> {
             });
             await _loadMessages();
             _subscribeToRealtime();
-            _markMessagesRead();
+            _markMessagesReadIfVisible();
             return;
           }
         }
@@ -125,7 +149,7 @@ class _ChatScreenState extends State<ChatScreen> {
         // 3. Load messages & subscribe to realtime
         await _loadMessages();
         _subscribeToRealtime();
-        _markMessagesRead();
+        _markMessagesReadIfVisible();
       } else {
         if (mounted) {
           setState(() {
@@ -141,7 +165,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  Future<void> _loadMessages() async {
+  Future<void> _loadMessages({bool merge = false}) async {
     if (_coupleId == null) return;
     try {
       final data = await supabase
@@ -152,7 +176,24 @@ class _ChatScreenState extends State<ChatScreen> {
 
       if (mounted) {
         setState(() {
-          _messages = List<Map<String, dynamic>>.from(data);
+          final loaded = List<Map<String, dynamic>>.from(data);
+          if (merge) {
+            final messagesById = {
+              for (final message in _messages)
+                message['id'].toString(): message,
+            };
+            for (final message in loaded) {
+              messagesById[message['id'].toString()] = message;
+            }
+            _messages = messagesById.values.toList()
+              ..sort(
+                (a, b) => a['created_at'].toString().compareTo(
+                  b['created_at'].toString(),
+                ),
+              );
+          } else {
+            _messages = loaded;
+          }
           _tableMissingError = null;
         });
         _scrollToBottom();
@@ -160,15 +201,28 @@ class _ChatScreenState extends State<ChatScreen> {
     } on PostgrestException catch (e) {
       // If table doesn't exist yet, show friendly guidance
       if (e.code == 'PGRST205' ||
+          e.code == '42P01' ||
           e.message.contains('relation "public.messages" does not exist')) {
         if (mounted) {
           setState(() {
-            _tableMissingError = 'Chat jadvali Supabase’da hali faollashtirilmagan. docs/supabase_chat_schema.sql skriptini SQL Editor’da bajaring.';
+            _tableMissingError = _messagesMigrationHint;
           });
+        }
+      } else {
+        debugPrint('Error loading messages: ${e.message}');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Xabarlarni yuklab bo‘lmadi: ${e.message}')),
+          );
         }
       }
     } catch (e) {
       debugPrint('Error loading messages: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Xabarlarni yuklab bo‘lmadi: $e')),
+        );
+      }
     }
   }
 
@@ -208,7 +262,30 @@ class _ChatScreenState extends State<ChatScreen> {
           }
         },
       )
-      ..subscribe();
+      ..subscribe((status, error) {
+        if (status == RealtimeSubscribeStatus.subscribed) {
+          unawaited(
+            _loadMessages(merge: true)
+                .then((_) => _markMessagesReadIfVisible()),
+          );
+        } else if (status == RealtimeSubscribeStatus.channelError ||
+            status == RealtimeSubscribeStatus.timedOut) {
+          debugPrint('Chat realtime connection failed: $error');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Realtime chat ulanmayapti. Xabarlarni qo‘lda yangilang.',
+                ),
+              ),
+            );
+          }
+        }
+      });
+  }
+
+  void _markMessagesReadIfVisible() {
+    if (widget.isActive && _appResumed) unawaited(_markMessagesRead());
   }
 
   void _handleMessagePayload(PostgresChangePayload payload) {
@@ -225,7 +302,7 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       });
       _scrollToBottom();
-      _markMessagesRead();
+      _markMessagesReadIfVisible();
     } else if (payload.eventType == PostgresChangeEvent.update) {
       final updatedRecord = payload.newRecord;
       setState(() {
@@ -245,28 +322,21 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _markMessagesRead() async {
-    if (_coupleId == null) return;
-    final user = supabase.auth.currentUser;
-    if (user == null) return;
+    if (!widget.isActive || !_appResumed || _coupleId == null) return;
+    if (supabase.auth.currentUser == null) return;
 
     try {
       await supabase.rpc(
         'mark_messages_as_read',
         params: {'p_couple_id': _coupleId!},
       );
-    } catch (_) {
-      // Fallback: direct update if RPC is not run
-      try {
-        await supabase
-            .from('messages')
-            .update({
-              'is_read': true,
-              'read_at': DateTime.now().toUtc().toIso8601String(),
-            })
-            .eq('couple_id', _coupleId!)
-            .neq('sender_id', user.id)
-            .eq('is_read', false);
-      } catch (_) {}
+    } catch (e) {
+      debugPrint('Error marking chat messages as read: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('O‘qilganlikni saqlab bo‘lmadi: $e')),
+        );
+      }
     }
   }
 
@@ -301,31 +371,78 @@ class _ChatScreenState extends State<ChatScreen> {
   }) async {
     final text = _textController.text.trim();
     if (text.isEmpty && mediaUrl == null) return;
-    if (_coupleId == null) return;
+    if (!mounted || _coupleId == null || _sendingMessage) return;
 
     final user = supabase.auth.currentUser;
     if (user == null) return;
 
-    _textController.clear();
-    _onTextChanged('');
+    setState(() => _sendingMessage = true);
 
     try {
-      await supabase.from('messages').insert({
-        'couple_id': _coupleId,
-        'sender_id': user.id,
-        'content': text.isEmpty ? null : text,
-        'media_url': mediaUrl,
-        'media_type': mediaType,
-        'is_read': false,
-        'created_at': DateTime.now().toUtc().toIso8601String(),
-      });
+      final savedMessage = await supabase
+          .from('messages')
+          .insert({
+            'couple_id': _coupleId,
+            'sender_id': user.id,
+            'content': text.isEmpty ? null : text,
+            'media_url': mediaUrl,
+            'media_type': mediaType,
+            'is_read': false,
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+          })
+          .select()
+          .single();
+      if (mounted) {
+        setState(() {
+          if (!_messages.any(
+            (message) => message['id'] == savedMessage['id'],
+          )) {
+            _messages.add(Map<String, dynamic>.from(savedMessage));
+          }
+        });
+        _scrollToBottom();
+      }
+      if (mounted && _textController.text.trim() == text) {
+        _textController.clear();
+        _onTextChanged('');
+      }
+    } on PostgrestException catch (e) {
+      if (mounted) {
+        final missingTable = _isMissingMessagesTable(e);
+        if (missingTable) {
+          setState(() => _tableMissingError = _messagesMigrationHint);
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_postgrestErrorMessage(e, missingTable))),
+        );
+      }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Xabar yuborishda xatolik: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Xabar yuborilmadi: $e')));
       }
+    } finally {
+      if (mounted) setState(() => _sendingMessage = false);
     }
+  }
+
+  static const _messagesMigrationHint =
+      'Supabase’da xabarlar jadvali yo‘q. Yangi migratsiyani bazaga qo‘llang '
+      '(`supabase db push`).';
+
+  bool _isMissingMessagesTable(PostgrestException error) {
+    return error.code == 'PGRST205' ||
+        error.code == '42P01' ||
+        error.message.contains('relation "public.messages" does not exist');
+  }
+
+  String _postgrestErrorMessage(PostgrestException error, bool missingTable) {
+    if (missingTable) return _messagesMigrationHint;
+    if (error.code == '42501' || error.code == '403') {
+      return 'Xabar yuborishga ruxsat yo‘q. Juftlik holati va Supabase RLS '
+          'migratsiyalarini tekshiring.';
+    }
+    return 'Xabar yuborilmadi: ${error.message}';
   }
 
   Future<void> _pickAndSendMedia(
@@ -360,16 +477,12 @@ class _ChatScreenState extends State<ChatScreen> {
             bytes,
             fileOptions: FileOptions(
               contentType: isVideo ? 'video/$ext' : 'image/$ext',
-              upsert: true,
+              upsert: false,
             ),
           );
 
-      final publicUrl = supabase.storage
-          .from('chat-attachments')
-          .getPublicUrl(path);
-
       await _sendMessage(
-        mediaUrl: publicUrl,
+        mediaUrl: path,
         mediaType: isVideo ? 'video' : 'image',
       );
     } catch (e) {
@@ -463,7 +576,7 @@ class _ChatScreenState extends State<ChatScreen> {
           const SizedBox(height: 8),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
               color: darkText,
@@ -523,7 +636,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: lightBg,
         body: Center(child: CircularProgressIndicator(color: purple)),
       );
@@ -629,12 +742,12 @@ class _ChatScreenState extends State<ChatScreen> {
     final avatarPath = _partnerProfile?['avatar_path'];
 
     return AppBar(
-      backgroundColor: Colors.white.withValues(alpha: 0.7),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       elevation: 0,
       surfaceTintColor: Colors.transparent,
       leading: IconButton(
-        icon: const Icon(Icons.arrow_back_ios_new_rounded, color: darkText),
-        onPressed: () => Navigator.maybePop(context),
+        icon: Icon(Icons.arrow_back_ios_new_rounded, color: darkText),
+        onPressed: widget.onBack ?? () => Navigator.maybePop(context),
       ),
       titleSpacing: 0,
       title: Row(
@@ -642,16 +755,28 @@ class _ChatScreenState extends State<ChatScreen> {
           CircleAvatar(
             radius: 20,
             backgroundColor: const Color(0xFFF0EAFE),
-            child: avatarPath != null
-                ? ClipOval(
-                    child: Image.network(
-                      supabase.storage.from('avatars').getPublicUrl(avatarPath),
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) =>
-                          Text(emoji, style: const TextStyle(fontSize: 18)),
-                    ),
-                  )
-                : Text(emoji, style: const TextStyle(fontSize: 18)),
+            child: avatarPath == null
+                ? Text(emoji, style: const TextStyle(fontSize: 18))
+                : FutureBuilder<String>(
+                    future: _resolvePartnerAvatarUrl(avatarPath),
+                    builder: (context, snapshot) {
+                      final url = snapshot.data;
+                      if (url == null || snapshot.hasError) {
+                        return Text(
+                          emoji,
+                          style: const TextStyle(fontSize: 18),
+                        );
+                      }
+                      return ClipOval(
+                        child: Image.network(
+                          url,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              Text(emoji, style: const TextStyle(fontSize: 18)),
+                        ),
+                      );
+                    },
+                  ),
           ),
           const SizedBox(width: 12),
           Column(
@@ -659,7 +784,7 @@ class _ChatScreenState extends State<ChatScreen> {
             children: [
               Text(
                 name,
-                style: const TextStyle(
+                style: TextStyle(
                   color: darkText,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -731,7 +856,11 @@ class _ChatScreenState extends State<ChatScreen> {
             Text(
               '$name bilan suhbatingizni birinchi xabar orqali boshlang ✨',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.black54, fontSize: 14),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.62),
+                fontSize: 14,
+              ),
             ),
           ],
         ),
@@ -741,9 +870,12 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _buildUnpairedPlaceholder() {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFFF8F7FC), Color(0xFFF0EDFF)],
+          colors: [
+            Theme.of(context).scaffoldBackgroundColor,
+            Theme.of(context).colorScheme.surface,
+          ],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -776,7 +908,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              const Text(
+              Text(
                 'Maxsus shaxsiy chat',
                 style: TextStyle(
                   fontSize: 24,
@@ -785,10 +917,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'Chat faqat ulangan ikki foydalanuvchi o‘rtasida xavfsiz ishlaydi. Suhbatingizni boshlash uchun avval juftingizni ulang.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.black54, fontSize: 14),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface
+                      .withValues(alpha: 0.62),
+                  fontSize: 14,
+                ),
               ),
               const SizedBox(height: 28),
               FilledButton.icon(
@@ -799,7 +935,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   ).then((_) => _initChat());
                 },
                 icon: const Icon(Icons.people_alt_rounded),
-                label: const Text('Connect your person'),
+                label: const Text('Juftingizni ulang'),
                 style: FilledButton.styleFrom(
                   backgroundColor: purple,
                   foregroundColor: Colors.white,
@@ -828,17 +964,15 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     final now = DateTime.now();
+    final messageDay = DateTime(date.year, date.month, date.day);
+    final today = DateTime(now.year, now.month, now.day);
     String formattedDate;
-    if (date.year == now.year &&
-        date.month == now.month &&
-        date.day == now.day) {
+    if (messageDay == today) {
       formattedDate = 'Bugun';
-    } else if (date.year == now.year &&
-        date.month == now.month &&
-        date.day == now.day - 1) {
+    } else if (messageDay == today.subtract(const Duration(days: 1))) {
       formattedDate = 'Kecha';
     } else {
-      formattedDate = DateFormat('d MMMM', 'en_US').format(date);
+      formattedDate = DateFormat('dd.MM.yyyy').format(date);
     }
 
     return Padding(
@@ -847,14 +981,16 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: Theme.of(context).colorScheme.surfaceContainerHighest
+                .withValues(alpha: 0.65),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
             formattedDate,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
-              color: Colors.black54,
+              color: Theme.of(context).colorScheme.onSurface
+                  .withValues(alpha: 0.68),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -864,8 +1000,9 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildMessageBubble(Map<String, dynamic> msg, bool isMe) {
+    final theme = Theme.of(context);
     final content = msg['content']?.toString();
-    final mediaUrl = msg['media_url']?.toString();
+    final mediaPath = msg['media_url']?.toString();
     final mediaType = msg['media_type']?.toString() ?? 'text';
     final isRead = msg['is_read'] == true;
     final messageId = msg['id'].toString();
@@ -894,8 +1031,11 @@ class _ChatScreenState extends State<ChatScreen> {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   )
-                : const LinearGradient(
-                    colors: [Color(0xFFFFFFFF), Color(0xFFF3F0FF)],
+                : LinearGradient(
+                    colors: [
+                      theme.colorScheme.surface,
+                      theme.colorScheme.surfaceContainerLow,
+                    ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -908,7 +1048,7 @@ class _ChatScreenState extends State<ChatScreen> {
             border: Border.all(
               color: isMe
                   ? Colors.white.withValues(alpha: 0.2)
-                  : Colors.white.withValues(alpha: 0.8),
+                  : theme.colorScheme.outlineVariant,
             ),
             boxShadow: [
               BoxShadow(
@@ -924,16 +1064,20 @@ class _ChatScreenState extends State<ChatScreen> {
                 ? CrossAxisAlignment.end
                 : CrossAxisAlignment.start,
             children: [
-              if (mediaUrl != null && mediaType == 'image') ...[
+              if (mediaPath != null && mediaType == 'image') ...[
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: GestureDetector(
-                    onTap: () => _showFullscreenImage(mediaUrl),
-                    child: Image.network(
-                      mediaUrl,
-                      fit: BoxFit.cover,
-                      loadingBuilder: (ctx, child, progress) {
-                        if (progress == null) return child;
+                  child: FutureBuilder<String>(
+                    future: _resolveMediaUrl(mediaPath),
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return const Icon(
+                          Icons.broken_image,
+                          color: Colors.white70,
+                        );
+                      }
+                      final signedUrl = snapshot.data;
+                      if (signedUrl == null) {
                         return Container(
                           height: 180,
                           alignment: Alignment.center,
@@ -942,21 +1086,31 @@ class _ChatScreenState extends State<ChatScreen> {
                             color: purple,
                           ),
                         );
-                      },
-                      errorBuilder: (context, error, stackTrace) =>
-                          const Icon(Icons.broken_image, color: Colors.white70),
-                    ),
+                      }
+                      return GestureDetector(
+                        onTap: () => _showFullscreenImage(signedUrl),
+                        child: Image.network(
+                          signedUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const Icon(
+                                Icons.broken_image,
+                                color: Colors.white70,
+                              ),
+                        ),
+                      );
+                    },
                   ),
                 ),
                 if (content != null && content.isNotEmpty)
                   const SizedBox(height: 8),
-              ] else if (mediaUrl != null && mediaType == 'video') ...[
+              ] else if (mediaPath != null && mediaType == 'video') ...[
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: isMe
                         ? Colors.white.withValues(alpha: 0.15)
-                        : const Color(0xFFF0EAFE),
+                        : theme.colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -971,7 +1125,9 @@ class _ChatScreenState extends State<ChatScreen> {
                       Text(
                         'Video lavha',
                         style: TextStyle(
-                          color: isMe ? Colors.white : darkText,
+                          color: isMe
+                              ? Colors.white
+                              : theme.colorScheme.onSurface,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -985,7 +1141,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 Text(
                   content,
                   style: TextStyle(
-                    color: isMe ? Colors.white : darkText,
+                    color: isMe ? Colors.white : theme.colorScheme.onSurface,
                     fontSize: 15,
                     height: 1.3,
                   ),
@@ -998,7 +1154,9 @@ class _ChatScreenState extends State<ChatScreen> {
                   Text(
                     timeStr,
                     style: TextStyle(
-                      color: isMe ? Colors.white70 : Colors.black38,
+                      color: isMe
+                          ? Colors.white70
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.56),
                       fontSize: 10,
                     ),
                   ),
@@ -1047,6 +1205,38 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       ),
     );
+  }
+
+  Future<String> _resolveMediaUrl(String path) {
+    final now = DateTime.now();
+    final cached = _signedMediaUrls[path];
+    if (cached != null && cached.expiresAt.isAfter(now)) {
+      return cached.url;
+    }
+
+    final url = supabase.storage
+        .from('chat-attachments')
+        .createSignedUrl(path, 3600);
+    _signedMediaUrls[path] = _CachedSignedUrl(
+      url: url,
+      expiresAt: now.add(const Duration(minutes: 55)),
+    );
+    return url;
+  }
+
+  Future<String> _resolvePartnerAvatarUrl(String path) {
+    final now = DateTime.now();
+    final cached = _partnerAvatarUrls[path];
+    if (cached != null && cached.expiresAt.isAfter(now)) {
+      return cached.url;
+    }
+
+    final url = supabase.storage.from('avatars').createSignedUrl(path, 3600);
+    _partnerAvatarUrls[path] = _CachedSignedUrl(
+      url: url,
+      expiresAt: now.add(const Duration(minutes: 55)),
+    );
+    return url;
   }
 
   Widget _buildTypingIndicatorBar() {
@@ -1101,9 +1291,11 @@ class _ChatScreenState extends State<ChatScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8F6FD),
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0xFFEBE5F7)),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
                 child: TextField(
                   controller: _textController,
@@ -1111,9 +1303,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   maxLines: 4,
                   minLines: 1,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: 'Xabar yozing...',
-                    hintStyle: TextStyle(color: Colors.black38, fontSize: 14),
+                    hintStyle: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface
+                          .withValues(alpha: 0.45),
+                      fontSize: 14,
+                    ),
                     border: InputBorder.none,
                   ),
                 ),
@@ -1121,18 +1317,27 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             const SizedBox(width: 8),
             GestureDetector(
-              onTap: () => _sendMessage(),
+              onTap: _sendingMessage ? null : _sendMessage,
               child: Container(
                 padding: const EdgeInsets.all(11),
                 decoration: const BoxDecoration(
                   color: purple,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
-                  Icons.send_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
+                child: _sendingMessage
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.send_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
               ),
             ),
           ],
@@ -1151,4 +1356,11 @@ class _ChatScreenState extends State<ChatScreen> {
       return false;
     }
   }
+}
+
+class _CachedSignedUrl {
+  const _CachedSignedUrl({required this.url, required this.expiresAt});
+
+  final Future<String> url;
+  final DateTime expiresAt;
 }

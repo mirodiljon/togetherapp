@@ -19,8 +19,8 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
   final ImagePicker _picker = ImagePicker();
 
   static const Color purple = Color(0xFF9B87D4);
-  static const Color darkText = Color(0xFF302746);
-  static const Color lightBg = Color(0xFFFAF8FF);
+  Color get darkText => Theme.of(context).colorScheme.onSurface;
+  Color get lightBg => Theme.of(context).scaffoldBackgroundColor;
 
   bool _loading = true;
   bool _isPaired = false;
@@ -30,7 +30,9 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
   bool _filterFavoritesOnly = false;
   bool _uploading = false;
   String? _tableMissingError;
+  String? _loadError;
   RealtimeChannel? _memoriesChannel;
+  final Map<String, ({String url, DateTime expiresAt})> _signedMemoryUrls = {};
 
   @override
   void initState() {
@@ -127,10 +129,21 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
           .eq('couple_id', _coupleId!)
           .order('memory_date', ascending: false);
 
+      final memories = await Future.wait(
+        List<Map<String, dynamic>>.from(data).map((memory) async {
+          final path = _memoryStoragePath(
+            memory['image_url']?.toString() ?? '',
+          );
+          final signedUrl = await _resolveMemoryUrl(path);
+          return {...memory, 'storage_path': path, 'image_url': signedUrl};
+        }),
+      );
+
       if (mounted) {
         setState(() {
-          _memories = List<Map<String, dynamic>>.from(data);
+          _memories = memories;
           _tableMissingError = null;
+          _loadError = null;
         });
       }
     } on PostgrestException catch (e) {
@@ -138,13 +151,51 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
           e.message.contains('relation "public.memories" does not exist')) {
         if (mounted) {
           setState(() {
-            _tableMissingError = 'Memories jadvali Supabase’da hali yoqilmagan. docs/supabase_memories_schema.sql skriptini SQL Editor’da bajaring.';
+            _tableMissingError =
+                'Xotiralar jadvali Supabase’da topilmadi. '
+                'supabase_memories_schema.sql sxemasini qo‘llang.';
+            _loadError = null;
           });
         }
+      } else if (mounted) {
+        setState(
+          () => _loadError = 'Xotiralarni yuklab bo‘lmadi: ${e.message}',
+        );
       }
     } catch (e) {
       debugPrint('Error loading memories: $e');
+      if (mounted) {
+        setState(() => _loadError = 'Xotira rasmlarini ochib bo‘lmadi: $e');
+      }
     }
+  }
+
+  String _memoryStoragePath(String reference) {
+    const publicPath = '/storage/v1/object/public/memories/';
+    final pathStart = reference.indexOf(publicPath);
+    if (pathStart >= 0) {
+      return reference.substring(pathStart + publicPath.length);
+    }
+    return reference;
+  }
+
+  Future<String> _resolveMemoryUrl(String path) async {
+    final cached = _signedMemoryUrls[path];
+    if (cached != null &&
+        cached.expiresAt.isAfter(
+          DateTime.now().add(const Duration(minutes: 1)),
+        )) {
+      return cached.url;
+    }
+
+    final url = await supabase.storage
+        .from('memories')
+        .createSignedUrl(path, 3600);
+    _signedMemoryUrls[path] = (
+      url: url,
+      expiresAt: DateTime.now().add(const Duration(minutes: 59)),
+    );
+    return url;
   }
 
   void _subscribeToRealtime() {
@@ -162,28 +213,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
           value: _coupleId!,
         ),
         callback: (payload) {
-          if (!mounted) return;
-          if (payload.eventType == PostgresChangeEvent.insert) {
-            setState(() {
-              final newRecord = payload.newRecord;
-              if (!_memories.any((m) => m['id'] == newRecord['id'])) {
-                _memories.insert(0, newRecord);
-              }
-            });
-          } else if (payload.eventType == PostgresChangeEvent.update) {
-            setState(() {
-              final updated = payload.newRecord;
-              final idx = _memories.indexWhere((m) => m['id'] == updated['id']);
-              if (idx != -1) {
-                _memories[idx] = updated;
-              }
-            });
-          } else if (payload.eventType == PostgresChangeEvent.delete) {
-            setState(() {
-              final old = payload.oldRecord;
-              _memories.removeWhere((m) => m['id'] == old['id']);
-            });
-          }
+          if (mounted) unawaited(_loadMemories());
         },
       )
       ..subscribe();
@@ -276,12 +306,10 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
             fileOptions: FileOptions(contentType: 'image/$ext', upsert: true),
           );
 
-      final imageUrl = supabase.storage.from('memories').getPublicUrl(path);
-
       await supabase.from('memories').insert({
         'couple_id': _coupleId,
         'user_id': user.id,
-        'image_url': imageUrl,
+        'image_url': path,
         'caption': memoryData['caption'],
         'memory_date': DateFormat('yyyy-MM-dd').format(memoryData['date']),
         'is_favorite': false,
@@ -315,115 +343,122 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
     final captionCtrl = TextEditingController();
     DateTime selectedDate = DateTime.now();
 
-    return showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            20,
-            20,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Yangi xotira',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: darkText,
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: captionCtrl,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  hintText: 'Ushbu lahza haqida nimadir yozing...',
-                  hintStyle: const TextStyle(
-                    color: Colors.black38,
-                    fontSize: 14,
-                  ),
-                  filled: true,
-                  fillColor: const Color(0xFFF8F6FD),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: Color(0xFFEBE5F7)),
+    try {
+      return await showModalBottomSheet<Map<String, dynamic>>(
+        context: context,
+        isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setSheetState) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              MediaQuery.of(ctx).viewInsets.bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Yangi xotira',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Theme.of(ctx).colorScheme.onSurface,
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Sana:',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: darkText,
+                const SizedBox(height: 16),
+                TextField(
+                  controller: captionCtrl,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    hintText: 'Ushbu lahza haqida nimadir yozing...',
+                    hintStyle: TextStyle(
+                      color: Theme.of(ctx).colorScheme.onSurface
+                          .withValues(alpha: 0.5),
+                      fontSize: 14,
                     ),
-                  ),
-                  TextButton.icon(
-                    icon: const Icon(
-                      Icons.calendar_today_rounded,
-                      size: 18,
-                      color: purple,
-                    ),
-                    label: Text(
-                      DateFormat('d MMMM, yyyy', 'en_US').format(selectedDate),
-                      style: const TextStyle(
-                        color: purple,
-                        fontWeight: FontWeight.bold,
+                    filled: true,
+                    fillColor: Theme.of(ctx).colorScheme.surfaceContainerLow,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(
+                        color: Theme.of(ctx).colorScheme.outlineVariant,
                       ),
                     ),
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: selectedDate,
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime.now(),
-                      );
-                      if (picked != null) {
-                        setSheetState(() => selectedDate = picked);
-                      }
-                    },
                   ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () {
-                  Navigator.pop(ctx, {
-                    'caption': captionCtrl.text.trim().isEmpty
-                        ? null
-                        : captionCtrl.text.trim(),
-                    'date': selectedDate,
-                  });
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: purple,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Sana:',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(ctx).colorScheme.onSurface,
+                      ),
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(
+                        Icons.calendar_today_rounded,
+                        size: 18,
+                        color: purple,
+                      ),
+                      label: Text(
+                        DateFormat('dd.MM.yyyy').format(selectedDate),
+                        style: TextStyle(
+                          color: purple,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: selectedDate,
+                          firstDate: DateTime(2000),
+                          lastDate: DateTime.now(),
+                        );
+                        if (picked != null) {
+                          setSheetState(() => selectedDate = picked);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.pop(ctx, {
+                      'caption': captionCtrl.text.trim().isEmpty
+                          ? null
+                          : captionCtrl.text.trim(),
+                      'date': selectedDate,
+                    });
+                  },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: purple,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: const Text(
+                    'Saqlash',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
                 ),
-                child: const Text(
-                  'Saqlash',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+    } finally {
+      captionCtrl.dispose();
+    }
   }
 
   Future<void> _toggleFavorite(Map<String, dynamic> memory) async {
@@ -492,25 +527,46 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
   }
 
   void _openFullScreenViewer(Map<String, dynamic> memory) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => FullScreenMemoryViewer(
-          memory: memory,
-          onToggleFavorite: () => _toggleFavorite(memory),
-          onDelete: () async {
-            Navigator.pop(context);
-            await _deleteMemory(memory['id']);
-          },
+    final storagePath =
+        memory['storage_path']?.toString() ??
+        _memoryStoragePath(memory['image_url']?.toString() ?? '');
+    unawaited(_openFullScreenViewerWithFreshUrl(memory, storagePath));
+  }
+
+  Future<void> _openFullScreenViewerWithFreshUrl(
+    Map<String, dynamic> memory,
+    String storagePath,
+  ) async {
+    try {
+      final imageUrl = await _resolveMemoryUrl(storagePath);
+      if (!mounted) return;
+      final viewerMemory = {...memory, 'image_url': imageUrl};
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => FullScreenMemoryViewer(
+            memory: viewerMemory,
+            onToggleFavorite: () => _toggleFavorite(memory),
+            onDelete: () async {
+              Navigator.pop(context);
+              await _deleteMemory(memory['id']);
+            },
+          ),
         ),
-      ),
-    );
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Xotira rasmini ochib bo‘lmadi: $error')),
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: lightBg,
         body: Center(child: CircularProgressIndicator(color: purple)),
       );
@@ -527,15 +583,20 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
     return Scaffold(
       backgroundColor: lightBg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0.5,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         title: const Text(
-          'Memories',
-          style: TextStyle(color: darkText, fontWeight: FontWeight.bold),
+          'Xotiralar',
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
         actions: [
           IconButton(
+            tooltip: 'Xotira qo‘shish',
+            icon: const Icon(Icons.add_photo_alternate_rounded, color: purple),
+            onPressed: _uploading ? null : _pickAndUploadMemory,
+          ),
+          IconButton(
+            tooltip: 'Yangilash',
             icon: const Icon(Icons.refresh_rounded, color: purple),
             onPressed: _loadMemories,
           ),
@@ -575,12 +636,22 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                   Expanded(
                     child: Text(
                       _tableMissingError!,
-                      style: const TextStyle(
-                        color: Color(0xFF856404),
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: Color(0xFF856404), fontSize: 12),
                     ),
                   ),
+                  if (_loadError != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(_loadError!)),
+                          TextButton(
+                            onPressed: _loadMemories,
+                            child: const Text('Qayta urinish'),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -637,10 +708,12 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? purple : Colors.white,
+          color: isSelected ? purple : Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? purple : const Color(0xFFE8E2F5),
+            color: isSelected
+                ? purple
+                : Theme.of(context).colorScheme.outlineVariant,
           ),
           boxShadow: isSelected
               ? [
@@ -674,7 +747,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
     if (dateStr != null) {
       try {
         final d = DateTime.parse(dateStr);
-        formattedDate = DateFormat('d MMM, yyyy', 'en_US').format(d);
+        formattedDate = DateFormat('dd.MM.yyyy').format(d);
       } catch (_) {
         formattedDate = dateStr;
       }
@@ -684,7 +757,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
       onTap: () => _openFullScreenViewer(memory),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
@@ -704,7 +777,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
               loadingBuilder: (ctx, child, progress) {
                 if (progress == null) return child;
                 return Container(
-                  color: const Color(0xFFF3EDFA),
+                  color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
                   child: const Center(
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
@@ -714,7 +787,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                 );
               },
               errorBuilder: (context, error, stackTrace) => Container(
-                color: const Color(0xFFF3EDFA),
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 child: const Icon(
                   Icons.broken_image_rounded,
                   color: Colors.grey,
@@ -745,7 +818,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                     if (formattedDate.isNotEmpty)
                       Text(
                         formattedDate,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: Colors.white70,
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
@@ -820,7 +893,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
               _filterFavoritesOnly
                   ? 'Sevimli xotiralar yo‘q'
                   : 'Birgalikdagi xotiralar',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
                 color: darkText,
@@ -832,7 +905,11 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                   ? 'Yurakcha belgisini bosib, sevimli suratlaringizni bu yerga qo‘shing.'
                   : 'Har bir unutilmas lahzani bu yerda saqlang. Birinchi suratingizni yuklang ✨',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.black54, fontSize: 14),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.62),
+                fontSize: 14,
+              ),
             ),
           ],
         ),
@@ -860,7 +937,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            const Text(
+            Text(
               'Birgalikdagi Xotiralar',
               style: TextStyle(
                 fontSize: 24,
@@ -869,10 +946,14 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            const Text(
+            Text(
               'Xotiralar galereyasi faqat ulangan juftliklar uchun ochiq. Birgalikdagi fotosuratlarni saqlash uchun avval juftingizni ulang.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.black54, fontSize: 14),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.62),
+                fontSize: 14,
+              ),
             ),
             const SizedBox(height: 28),
             FilledButton.icon(
@@ -883,7 +964,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                 ).then((_) => _initMemories());
               },
               icon: const Icon(Icons.people_alt_rounded),
-              label: const Text('Connect your person'),
+              label: const Text('Juftingizni ulang'),
               style: FilledButton.styleFrom(
                 backgroundColor: purple,
                 foregroundColor: Colors.white,
@@ -926,7 +1007,7 @@ class FullScreenMemoryViewer extends StatelessWidget {
     if (dateStr != null) {
       try {
         final d = DateTime.parse(dateStr);
-        formattedDate = DateFormat('d MMMM, yyyy', 'en_US').format(d);
+        formattedDate = DateFormat('dd.MM.yyyy').format(d);
       } catch (_) {
         formattedDate = dateStr;
       }

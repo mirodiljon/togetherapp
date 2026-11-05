@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/theme/app_theme.dart';
+
 class PairingScreen extends StatefulWidget {
   const PairingScreen({super.key});
 
@@ -17,8 +19,8 @@ class _PairingScreenState extends State<PairingScreen> {
   final supabase = Supabase.instance.client;
   final codeController = TextEditingController();
 
-  static const Color purple = Color(0xFF9B87D4);
-  static const Color darkText = Color(0xFF302746);
+  static const Color purple = TogetherColors.primary;
+  Color get darkText => Theme.of(context).colorScheme.onSurface;
 
   bool loading = true;
   bool isPaired = false;
@@ -316,20 +318,17 @@ class _PairingScreenState extends State<PairingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F7FC),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text(
-          'Connect your person',
-          style: TextStyle(
-            color: Color(0xFF302746),
-            fontWeight: FontWeight.bold,
-          ),
+        title: Text(
+          'Juftingizni ulang',
+          style: TextStyle(color: darkText, fontWeight: FontWeight.bold),
         ),
-        backgroundColor: Colors.transparent,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: darkText),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, color: darkText),
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
@@ -340,11 +339,14 @@ class _PairingScreenState extends State<PairingScreen> {
         ],
       ),
       body: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFFF8F7FC), Color(0xFFF3F1FF)],
+            colors: [
+              Theme.of(context).scaffoldBackgroundColor,
+              Theme.of(context).colorScheme.surface,
+            ],
           ),
         ),
         child: loading
@@ -357,7 +359,7 @@ class _PairingScreenState extends State<PairingScreen> {
   }
 
   Widget _buildPairedView() {
-    final name = partnerProfile?['display_name'] ?? 'Your Partner';
+    final name = partnerProfile?['display_name'] ?? 'Juftingiz';
     final emoji = partnerProfile?['emoji_status'] ?? '❤️';
     final bio = partnerProfile?['bio'] ?? '';
 
@@ -392,13 +394,13 @@ class _PairingScreenState extends State<PairingScreen> {
             ),
             const SizedBox(height: 26),
             Text(
-              'Connected Together!',
+              'Muvaffaqiyatli ulandingiz!',
               style: Theme.of(context).textTheme.headlineSmall
                   ?.copyWith(fontWeight: FontWeight.bold, color: darkText),
             ),
             const SizedBox(height: 8),
             Text(
-              'You and $name $emoji are connected.',
+              'Siz va $name $emoji endi ulandingiz.',
               style: const TextStyle(color: Colors.black54, fontSize: 16),
             ),
             if (bio.isNotEmpty) ...[
@@ -420,10 +422,12 @@ class _PairingScreenState extends State<PairingScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.5),
+                    color: Theme.of(context).colorScheme.surface
+                        .withValues(alpha: 0.84),
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.72),
+                      color: Theme.of(context).colorScheme.onSurface
+                          .withValues(alpha: 0.1),
                     ),
                   ),
                   child: Row(
@@ -440,7 +444,7 @@ class _PairingScreenState extends State<PairingScreen> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Sizning maxsus juftlik olagingiz tayyor. Barcha xabarlar va xotiralar faqat ikkingiz uchun ko‘rinadi.',
                           style: TextStyle(color: darkText, fontSize: 13),
@@ -488,12 +492,15 @@ class _PairingScreenState extends State<PairingScreen> {
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
-                Colors.white.withValues(alpha: 0.74),
-                Colors.white.withValues(alpha: 0.5),
+                Theme.of(context).colorScheme.surface.withValues(alpha: 0.92),
+                Theme.of(context).colorScheme.surface.withValues(alpha: 0.78),
               ],
             ),
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.onSurface
+                  .withValues(alpha: 0.08),
+            ),
             boxShadow: [
               BoxShadow(
                 color: purple.withValues(alpha: 0.08),
@@ -505,7 +512,7 @@ class _PairingScreenState extends State<PairingScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(Icons.qr_code_rounded, color: purple),
                   SizedBox(width: 10),
@@ -520,9 +527,13 @@ class _PairingScreenState extends State<PairingScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Ushbu kodni juftingizga bering. U ilovaga kiritgach sizga so‘rov yuboriladi.',
-                style: TextStyle(color: Colors.black54, fontSize: 13),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface
+                      .withValues(alpha: 0.62),
+                  fontSize: 13,
+                ),
               ),
               const SizedBox(height: 16),
               if (currentInviteCode != null) ...[
@@ -532,7 +543,9 @@ class _PairingScreenState extends State<PairingScreen> {
                     horizontal: 20,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF6F2FC),
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: purple.withValues(alpha: 0.3)),
                   ),
@@ -586,7 +599,9 @@ class _PairingScreenState extends State<PairingScreen> {
                 child: FilledButton.tonal(
                   onPressed: generatingInvite ? null : _createInvite,
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFF0EAFE),
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
                     foregroundColor: purple,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -626,17 +641,20 @@ class _PairingScreenState extends State<PairingScreen> {
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
-                Colors.white.withValues(alpha: 0.7),
-                Colors.white.withValues(alpha: 0.54),
+                Theme.of(context).colorScheme.surface.withValues(alpha: 0.92),
+                Theme.of(context).colorScheme.surface.withValues(alpha: 0.78),
               ],
             ),
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.onSurface
+                  .withValues(alpha: 0.08),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(Icons.input_rounded, color: purple),
                   SizedBox(width: 10),
@@ -651,9 +669,13 @@ class _PairingScreenState extends State<PairingScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Juftingiz yaratgan 6 xonali taklif kodini kiriting:',
-                style: TextStyle(color: Colors.black54, fontSize: 13),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface
+                      .withValues(alpha: 0.62),
+                  fontSize: 13,
+                ),
               ),
               const SizedBox(height: 16),
               TextField(
@@ -661,7 +683,7 @@ class _PairingScreenState extends State<PairingScreen> {
                 maxLength: 6,
                 textCapitalization: TextCapitalization.characters,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 8,
@@ -669,20 +691,25 @@ class _PairingScreenState extends State<PairingScreen> {
                 ),
                 decoration: InputDecoration(
                   counterText: '',
-                  hintText: 'CODE12',
+                  hintText: 'KOD123',
                   hintStyle: TextStyle(
                     letterSpacing: 8,
-                    color: Colors.black.withValues(alpha: 0.2),
+                    color: Theme.of(context).colorScheme.onSurface
+                        .withValues(alpha: 0.3),
                   ),
                   filled: true,
-                  fillColor: const Color(0xFFF9F7FD),
+                  fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: Color(0xFFE4DCF5)),
+                    borderSide: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: Color(0xFFE4DCF5)),
+                    borderSide: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
@@ -735,12 +762,15 @@ class _PairingScreenState extends State<PairingScreen> {
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
-                Colors.white.withValues(alpha: 0.72),
-                Colors.white.withValues(alpha: 0.5),
+                Theme.of(context).colorScheme.surface.withValues(alpha: 0.92),
+                Theme.of(context).colorScheme.surface.withValues(alpha: 0.78),
               ],
             ),
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.onSurface
+                  .withValues(alpha: 0.08),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -748,7 +778,7 @@ class _PairingScreenState extends State<PairingScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Row(
+                  Row(
                     children: [
                       Icon(Icons.mail_outline_rounded, color: purple),
                       SizedBox(width: 10),
@@ -774,7 +804,7 @@ class _PairingScreenState extends State<PairingScreen> {
                       ),
                       child: Text(
                         '${pairRequests.length}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: purple,
                           fontWeight: FontWeight.bold,
                         ),
@@ -783,26 +813,35 @@ class _PairingScreenState extends State<PairingScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Sizning kodingiz orqali ulanmoqchi bo‘lganlar:',
-                style: TextStyle(color: Colors.black54, fontSize: 13),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface
+                      .withValues(alpha: 0.62),
+                  fontSize: 13,
+                ),
               ),
               const SizedBox(height: 16),
               if (pairRequests.isEmpty)
                 Container(
                   padding: const EdgeInsets.symmetric(vertical: 24),
                   alignment: Alignment.center,
-                  child: const Column(
+                  child: Column(
                     children: [
                       Icon(
                         Icons.mark_email_read_outlined,
                         size: 40,
-                        color: Colors.black26,
+                        color: Theme.of(context).colorScheme.onSurface
+                            .withValues(alpha: 0.35),
                       ),
                       SizedBox(height: 8),
                       Text(
                         'Hozircha hech qanday so‘rov yo‘q',
-                        style: TextStyle(color: Colors.black45, fontSize: 13),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface
+                              .withValues(alpha: 0.62),
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
@@ -821,7 +860,7 @@ class _PairingScreenState extends State<PairingScreen> {
                     final senderName =
                         sender['display_name'] ??
                         sender['sender_name'] ??
-                        'Friend';
+                        'Do‘st';
                     final senderEmoji = sender['emoji_status'] ?? '👋';
                     final isProcessing =
                         processingRequestId == requestId?.toString();
@@ -829,7 +868,9 @@ class _PairingScreenState extends State<PairingScreen> {
                     return Row(
                       children: [
                         CircleAvatar(
-                          backgroundColor: const Color(0xFFF0EAFE),
+                          backgroundColor: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
                           child: Text(
                             senderEmoji,
                             style: const TextStyle(fontSize: 20),
@@ -842,16 +883,17 @@ class _PairingScreenState extends State<PairingScreen> {
                             children: [
                               Text(
                                 senderName,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   color: darkText,
                                   fontSize: 15,
                                 ),
                               ),
-                              const Text(
+                              Text(
                                 'Siz bilan ulanmoqchi',
                                 style: TextStyle(
-                                  color: Colors.black54,
+                                  color: Theme.of(context).colorScheme.onSurface
+                                      .withValues(alpha: 0.62),
                                   fontSize: 12,
                                 ),
                               ),

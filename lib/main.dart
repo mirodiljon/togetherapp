@@ -1,89 +1,117 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pairing_screen.dart';
 import 'chat_screen.dart';
 import 'memories_screen.dart';
 import 'notes_screen.dart';
+import 'core/theme/app_theme.dart';
+import 'core/supabase_config.dart';
+import 'location_screen.dart';
+import 'location_sharing_service.dart';
+import 'welcome_screen.dart';
 
-const supabaseUrl = 'https://nthwhpkeoexepzcvvlki.supabase.co';
-const supabaseKey = 'sb_publishable_594r2otVvxWvYPpIkzZW2g_5Ouar_Cg';
-
-const purple = Color(0xFF9B87D4);
+const purple = TogetherColors.primary;
 final supabase = Supabase.instance.client;
+
+String authErrorMessage(String message) {
+  final normalized = message.toLowerCase();
+
+  if (normalized.contains('redirect') &&
+      (normalized.contains('not allowed') ||
+          normalized.contains('allow list'))) {
+    return 'Email orqali kirish havolasi ishlashi uchun Supabase Auth '
+        'sozlamalaridagi yo‘naltirish manzillari ro‘yxatiga '
+        'together://login-callback manzilini qo‘shing.';
+  }
+  if (normalized.contains('invalid login credentials')) {
+    return 'Email yoki parol noto‘g‘ri.';
+  }
+  if (normalized.contains('email not confirmed')) {
+    return 'Avval emailingizga yuborilgan havola orqali manzilni tasdiqlang.';
+  }
+  if (normalized.contains('already registered') ||
+      normalized.contains('already exists')) {
+    return 'Bu email bilan akkaunt mavjud. Kirish bo‘limidan urinib ko‘ring.';
+  }
+  if (normalized.contains('invalid email')) {
+    return 'Email manzili noto‘g‘ri. Iltimos, qayta tekshiring.';
+  }
+  if (normalized.contains('password') &&
+      (normalized.contains('weak') || normalized.contains('least'))) {
+    return 'Parol kuchsiz. Uzunroq va murakkabroq parol tanlang.';
+  }
+
+  return 'Kutilmagan xatolik yuz berdi. Qayta urinib ko‘ring.';
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
+  LocationSharingService.initialize();
+  final preferences = await SharedPreferences.getInstance();
 
-  runApp(const TogetherApp());
+  runApp(
+    TogetherApp(initialDarkMode: preferences.getBool('dark_mode') ?? false),
+  );
 }
 
-class TogetherApp extends StatelessWidget {
-  const TogetherApp({super.key});
+class TogetherApp extends StatefulWidget {
+  const TogetherApp({required this.initialDarkMode, super.key});
+
+  final bool initialDarkMode;
+
+  @override
+  State<TogetherApp> createState() => _TogetherAppState();
+}
+
+class _TogetherAppState extends State<TogetherApp> {
+  late bool _darkMode = widget.initialDarkMode;
+
+  Future<void> _setDarkMode(bool enabled) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('dark_mode', enabled);
+    if (mounted) setState(() => _darkMode = enabled);
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Together',
-      themeMode: ThemeMode.system,
-      theme: ThemeData(
-        useMaterial3: true,
-        fontFamily: 'Inter',
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: purple,
-          brightness: Brightness.light,
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF8F7FC),
-        cardTheme: CardThemeData(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(26),
-          ),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white.withValues(alpha: 0.72),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
-            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.8)),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
-            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.9)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
-            borderSide: const BorderSide(color: purple, width: 1.6),
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 16,
-          ),
-        ),
+      themeMode: _darkMode ? ThemeMode.dark : ThemeMode.light,
+      theme: TogetherTheme.light,
+      darkTheme: TogetherTheme.dark,
+      locale: const Locale('uz'),
+      supportedLocales: const [Locale('uz'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ],
+      home: AuthGate(
+        darkModeEnabled: _darkMode,
+        onDarkModeChanged: _setDarkMode,
       ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        fontFamily: 'Inter',
-        scaffoldBackgroundColor: const Color(0xFF14131B),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: purple,
-          brightness: Brightness.dark,
-        ),
-      ),
-      home: const AuthGate(),
     );
   }
 }
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+  const AuthGate({
+    required this.darkModeEnabled,
+    required this.onDarkModeChanged,
+    super.key,
+  });
+
+  final bool darkModeEnabled;
+  final ValueChanged<bool> onDarkModeChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -91,16 +119,32 @@ class AuthGate extends StatelessWidget {
       stream: supabase.auth.onAuthStateChange,
       builder: (context, snapshot) {
         if (supabase.auth.currentSession != null) {
-          return const HomeScreen();
+          return HomeScreen(
+            darkModeEnabled: darkModeEnabled,
+            onDarkModeChanged: onDarkModeChanged,
+          );
         }
-        return const AuthScreen();
+        return WelcomeScreen(
+          onCreateAccount: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const AuthScreen(initialIsRegister: true),
+            ),
+          ),
+          onLogIn: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const AuthScreen(initialIsRegister: false),
+            ),
+          ),
+        );
       },
     );
   }
 }
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key});
+  const AuthScreen({this.initialIsRegister = true, super.key});
+
+  final bool initialIsRegister;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -114,6 +158,14 @@ class _AuthScreenState extends State<AuthScreen> {
 
   bool isRegister = true;
   bool loading = false;
+  bool passwordVisible = false;
+  bool confirmPasswordVisible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    isRegister = widget.initialIsRegister;
+  }
 
   @override
   void dispose() {
@@ -128,6 +180,27 @@ class _AuthScreenState extends State<AuthScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
 
+  Future<void> resetPassword() async {
+    final userEmail = email.text.trim();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(userEmail)) {
+      showMessage('Avval elektron pochta manzilingizni kiriting.');
+      return;
+    }
+    try {
+      await supabase.auth.resetPasswordForEmail(
+        userEmail,
+        redirectTo: 'together://login-callback',
+      );
+      if (mounted) {
+        showMessage('Parolni tiklash havolasi emailingizga yuborildi.');
+      }
+    } on AuthException catch (e) {
+      if (mounted) showMessage(authErrorMessage(e.message));
+    } catch (e) {
+      if (mounted) showMessage('Tiklash havolasini yuborib bo‘lmadi: $e');
+    }
+  }
+
   Future<void> submit() async {
     final userEmail = email.text.trim();
     final userPassword = password.text;
@@ -137,7 +210,7 @@ class _AuthScreenState extends State<AuthScreen> {
       return;
     }
 
-    if (!userEmail.contains('@')) {
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(userEmail)) {
       showMessage('Email manzilni tekshiring.');
       return;
     }
@@ -172,10 +245,13 @@ class _AuthScreenState extends State<AuthScreen> {
           password: userPassword,
         );
       }
+      if (mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
     } on AuthException catch (e) {
-      if (mounted) showMessage(e.message);
+      if (mounted) showMessage(authErrorMessage(e.message));
     } catch (e) {
-      if (mounted) showMessage('Xatolik: $e');
+      if (mounted) showMessage('Kutilmagan xatolik yuz berdi: $e');
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -183,227 +259,170 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final title = isRegister ? 'Hisob yaratish' : 'Kirish';
     return Scaffold(
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFF8F7FC), Color(0xFFF1EEFF), Color(0xFFEDE5FF)],
-          ),
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Orqaga',
+          onPressed: () => Navigator.maybePop(context),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded),
         ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(26),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 430),
-                child: Column(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(18),
+        title: Text(title),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 390),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    isRegister
+                        ? 'Boshlash uchun hisobingizni yarating.'
+                        : 'Xush kelibsiz! Davom etish uchun kiring.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurface
+                          .withValues(alpha: 0.65),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  Center(
+                    child: Container(
+                      width: 92,
+                      height: 92,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.38),
-                        borderRadius: BorderRadius.circular(30),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.7),
-                          width: 1.2,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: purple.withValues(alpha: 0.12),
-                            blurRadius: 30,
-                            offset: const Offset(0, 16),
-                          ),
-                        ],
+                        color: purple.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
                       ),
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 86,
-                            height: 86,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFFBAA7F7), Color(0xFF8F7AD8)],
-                              ),
-                              borderRadius: BorderRadius.circular(28),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: purple.withValues(alpha: 0.25),
-                                  blurRadius: 18,
-                                  offset: const Offset(0, 8),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.favorite_rounded,
-                              color: Colors.white,
-                              size: 42,
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          const Text(
-                            'Together',
-                            style: TextStyle(
-                              fontSize: 36,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF403653),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            isRegister ? 'Create your account' : 'Welcome back',
-                            style: const TextStyle(
-                              color: Colors.grey,
-                              fontSize: 15,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: purple.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.lock_open_rounded,
-                                  size: 16,
-                                  color: purple,
-                                ),
-                                const SizedBox(width: 6),
-                                const Text(
-                                  'Full free • all features unlocked',
-                                  style: TextStyle(
-                                    color: Color(0xFF4F3E75),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                      child: Icon(
+                        isRegister
+                            ? Icons.person_add_alt_1_rounded
+                            : Icons.mark_email_unread_rounded,
+                        color: purple,
+                        size: 42,
                       ),
                     ),
-
-                    const SizedBox(height: 24),
-
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(28),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                        child: Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.52),
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.7),
-                              width: 1.2,
-                            ),
+                  ),
+                  const SizedBox(height: 28),
+                  if (isRegister) ...[
+                    TextField(
+                      controller: name,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(labelText: 'Ism'),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: email,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Elektron pochta',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: password,
+                    obscureText: !passwordVisible,
+                    textInputAction: isRegister
+                        ? TextInputAction.next
+                        : TextInputAction.done,
+                    onSubmitted: (_) => isRegister ? null : submit(),
+                    decoration: InputDecoration(
+                      labelText: 'Parol',
+                      suffixIcon: IconButton(
+                        tooltip: passwordVisible
+                            ? 'Parolni yashirish'
+                            : 'Parolni ko‘rsatish',
+                        onPressed: () =>
+                            setState(() => passwordVisible = !passwordVisible),
+                        icon: Icon(
+                          passwordVisible
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (isRegister) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: confirmPassword,
+                      obscureText: !confirmPasswordVisible,
+                      textInputAction: TextInputAction.done,
+                      decoration: InputDecoration(
+                        labelText: 'Parolni tasdiqlang',
+                        suffixIcon: IconButton(
+                          tooltip: confirmPasswordVisible
+                              ? 'Parolni yashirish'
+                              : 'Parolni ko‘rsatish',
+                          onPressed: () => setState(
+                            () => confirmPasswordVisible =
+                                !confirmPasswordVisible,
                           ),
-                          child: Column(
-                            children: [
-                              if (isRegister) ...[
-                                TextField(
-                                  controller: name,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Your name',
-                                    prefixIcon: Icon(Icons.person_outline),
-                                  ),
-                                ),
-                                const SizedBox(height: 14),
-                              ],
-
-                              TextField(
-                                controller: email,
-                                keyboardType: TextInputType.emailAddress,
-                                decoration: const InputDecoration(
-                                  labelText: 'Email',
-                                  prefixIcon: Icon(Icons.email_outlined),
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-
-                              TextField(
-                                controller: password,
-                                obscureText: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'Password',
-                                  prefixIcon: Icon(Icons.lock_outline),
-                                ),
-                              ),
-
-                              if (isRegister) ...[
-                                const SizedBox(height: 14),
-                                TextField(
-                                  controller: confirmPassword,
-                                  obscureText: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Confirm password',
-                                    prefixIcon: Icon(Icons.lock_outline),
-                                  ),
-                                ),
-                              ],
-
-                              const SizedBox(height: 24),
-
-                              SizedBox(
-                                width: double.infinity,
-                                height: 56,
-                                child: FilledButton(
-                                  onPressed: loading ? null : submit,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: purple,
-                                    foregroundColor: Colors.white,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(18),
-                                    ),
-                                    elevation: 0,
-                                  ),
-                                  child: loading
-                                      ? const CircularProgressIndicator(
-                                          color: Colors.white,
-                                        )
-                                      : Text(
-                                          isRegister
-                                              ? 'Create Account'
-                                              : 'Login',
-                                        ),
-                                ),
-                              ),
-
-                              const SizedBox(height: 14),
-
-                              TextButton(
-                                onPressed: loading
-                                    ? null
-                                    : () {
-                                        setState(() {
-                                          isRegister = !isRegister;
-                                        });
-                                      },
-                                child: Text(
-                                  isRegister
-                                      ? 'Already have an account? Login'
-                                      : 'Create a new account',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          icon: Icon(
+                            confirmPasswordVisible
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
                           ),
                         ),
+                      ),
+                    ),
+                  ] else ...[
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: resetPassword,
+                        child: const Text('Parolni unutdingizmi?'),
                       ),
                     ),
                   ],
-                ),
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    onPressed: loading ? null : submit,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      child: loading
+                          ? const SizedBox(
+                              key: ValueKey('auth-loading'),
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(
+                              isRegister ? 'Ro‘yxatdan o‘tish' : 'Kirish',
+                              key: const ValueKey('auth-label'),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Center(
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          isRegister
+                              ? 'Hisobingiz bormi? '
+                              : 'Hisobingiz yo‘qmi? ',
+                        ),
+                        TextButton(
+                          onPressed: loading
+                              ? null
+                              : () => setState(() => isRegister = !isRegister),
+                          child: Text(
+                            isRegister ? 'Kirish' : 'Ro‘yxatdan o‘tish',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -414,7 +433,14 @@ class _AuthScreenState extends State<AuthScreen> {
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({
+    required this.darkModeEnabled,
+    required this.onDarkModeChanged,
+    super.key,
+  });
+
+  final bool darkModeEnabled;
+  final ValueChanged<bool> onDarkModeChanged;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -422,13 +448,19 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   Map<String, dynamic>? profile;
+  Map<String, dynamic>? partnerProfile;
+  String? coupleId;
   String? avatarUrl;
+  String? partnerAvatarUrl;
   bool loading = true;
   String? error;
   int selectedIndex = 0;
+  final List<int> _tabHistory = [];
 
-  final Color darkText = const Color(0xFF302746);
-  final Color lightPurple = const Color(0xFFF0EAFE);
+  Color get darkText => Theme.of(context).colorScheme.onSurface;
+  Color get lightPurple => Theme.of(context).brightness == Brightness.dark
+      ? purple.withValues(alpha: 0.18)
+      : const Color(0xFFF0EAFE);
 
   @override
   void initState() {
@@ -469,11 +501,67 @@ class _HomeScreenState extends State<HomeScreen> {
             .createSignedUrl(path.toString(), 3600);
       }
 
+      Map<String, dynamic>? pairedProfile;
+      String? pairedAvatarUrl;
+      String? pairedCoupleId;
+      try {
+        final pairInfo = await supabase.rpc('get_my_pairing_info');
+        if (pairInfo is Map && pairInfo['is_paired'] == true) {
+          pairedCoupleId = pairInfo['couple_id']?.toString();
+          final rawProfile = pairInfo['partner_profile'];
+          if (rawProfile is Map) {
+            pairedProfile = Map<String, dynamic>.from(rawProfile);
+            final partnerPath = pairedProfile['avatar_path'];
+            if (partnerPath != null && partnerPath.toString().isNotEmpty) {
+              pairedAvatarUrl = await supabase.storage
+                  .from('avatars')
+                  .createSignedUrl(partnerPath.toString(), 3600);
+            }
+          }
+        }
+      } catch (_) {
+        // Use the member tables if the optional pairing RPC is unavailable.
+      }
+
+      if (pairedProfile == null) {
+        final membership = await supabase
+            .from('couple_members')
+            .select('couple_id')
+            .eq('user_id', user.id)
+            .maybeSingle();
+        pairedCoupleId = membership?['couple_id']?.toString();
+        if (pairedCoupleId != null) {
+          final partnerMembership = await supabase
+              .from('couple_members')
+              .select('user_id')
+              .eq('couple_id', pairedCoupleId)
+              .neq('user_id', user.id)
+              .maybeSingle();
+          final partnerId = partnerMembership?['user_id']?.toString();
+          if (partnerId != null) {
+            pairedProfile = await supabase
+                .from('profiles')
+                .select()
+                .eq('id', partnerId)
+                .maybeSingle();
+            final partnerPath = pairedProfile?['avatar_path']?.toString();
+            if (partnerPath != null && partnerPath.isNotEmpty) {
+              pairedAvatarUrl = await supabase.storage
+                  .from('avatars')
+                  .createSignedUrl(partnerPath, 3600);
+            }
+          }
+        }
+      }
+
       if (!mounted) return;
 
       setState(() {
         profile = result;
+        coupleId = pairedCoupleId;
         avatarUrl = url;
+        partnerProfile = pairedProfile;
+        partnerAvatarUrl = pairedAvatarUrl;
         loading = false;
         error = null;
       });
@@ -507,6 +595,146 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _managePairDisconnect() async {
+    try {
+      final result = await supabase.rpc('get_pair_disconnect_status');
+      final status = result is Map
+          ? Map<String, dynamic>.from(result)
+          : <String, dynamic>{};
+      final requestedByMe = status['requested_by_me'] == true;
+      final requestedByPartner = status['requested_by_partner'] == true;
+
+      if (!mounted) return;
+      final action = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(
+            requestedByPartner
+                ? 'Juftlikni uzish so‘rovi'
+                : requestedByMe
+                ? 'Tasdiq kutilmoqda'
+                : 'Juftlikni uzish',
+          ),
+          content: Text(
+            requestedByPartner
+                ? 'Juftingiz juftlikni uzishni so‘radi. Rozilik bildirsangiz, '
+                      'ulanish bekor qilinadi. Bu amalni faqat siz ham alohida '
+                      'tasdiqlasangiz bajariladi.'
+                : requestedByMe
+                ? 'So‘rovingiz juftingiz tasdig‘ini kutmoqda. Juftlik '
+                      'ikkalangiz ham tasdiqlagandan keyingina uziladi. '
+                      'Xohlasangiz, so‘rovingizni bekor qilishingiz mumkin.'
+                : 'Bu vaqtinchalik funksiya. So‘rov juftingizga ko‘rsatiladi; '
+                      'juftlik faqat u ham alohida tasdiqlagandan keyin uziladi.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(context, requestedByPartner ? 'decline' : null),
+              child: Text(requestedByPartner ? 'Rad etish' : 'Yopish'),
+            ),
+            if (requestedByMe && !requestedByPartner)
+              OutlinedButton(
+                onPressed: () => Navigator.pop(context, 'cancel'),
+                child: const Text('So‘rovni bekor qilish'),
+              ),
+            if (!requestedByMe || requestedByPartner)
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                ),
+                onPressed: () => Navigator.pop(context, 'approve'),
+                child: Text(
+                  requestedByPartner ? 'Men ham roziman' : 'So‘rov yuborish',
+                ),
+              ),
+          ],
+        ),
+      );
+
+      if (action == null || !mounted) return;
+      if (action == 'decline') {
+        await supabase.rpc('decline_pair_disconnect_request');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Uzish so‘rovi rad etildi.')),
+          );
+        }
+        return;
+      }
+      if (action == 'cancel') {
+        await supabase.rpc('cancel_pair_disconnect_request');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Uzish so‘rovi bekor qilindi.')),
+          );
+        }
+        return;
+      }
+
+      final disconnected = await supabase.rpc('request_pair_disconnect');
+      if (disconnected == true) {
+        Object? locationStopError;
+        try {
+          await LocationSharingService.stop(supabase);
+        } catch (error) {
+          locationStopError = error;
+        }
+        await loadProfile();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Juftlik o‘zaro rozilik bilan uzildi. '
+                'Joylashuv xizmatini to‘xtatish holatini tekshiring.',
+              ),
+            ),
+          );
+          if (locationStopError != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Juftlik uzildi, ammo joylashuv xizmati to‘liq '
+                  'to‘xtamadi: $locationStopError',
+                ),
+              ),
+            );
+          }
+        }
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('So‘rov yuborildi. Juftingiz tasdig‘i kutilmoqda.'),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Juftlikni uzish so‘rovi amalga oshmadi: $error'),
+          ),
+        );
+      }
+    }
+  }
+
+  void _selectTab(int index) {
+    if (index == selectedIndex) return;
+    setState(() {
+      _tabHistory.add(selectedIndex);
+      selectedIndex = index;
+    });
+  }
+
+  void _handleBack() {
+    if (_tabHistory.isEmpty) {
+      setState(() => selectedIndex = 0);
+      return;
+    }
+    setState(() => selectedIndex = _tabHistory.removeLast());
+  }
+
   Widget avatar({double radius = 25}) {
     return CircleAvatar(
       radius: radius,
@@ -519,13 +747,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget sectionTitle(String title, String subtitle) {
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           title,
           style: TextStyle(
-            color: darkText,
+            color: theme.colorScheme.onSurface,
             fontSize: 25,
             fontWeight: FontWeight.bold,
           ),
@@ -533,7 +762,10 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 5),
         Text(
           subtitle,
-          style: const TextStyle(color: Colors.black54, fontSize: 14),
+          style: TextStyle(
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+            fontSize: 14,
+          ),
         ),
       ],
     );
@@ -546,6 +778,7 @@ class _HomeScreenState extends State<HomeScreen> {
     Color color,
     VoidCallback onTap,
   ) {
+    final theme = Theme.of(context);
     return AnimatedScale(
       duration: const Duration(milliseconds: 220),
       scale: 1,
@@ -563,13 +796,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Colors.white.withValues(alpha: 0.76),
-                    Colors.white.withValues(alpha: 0.56),
+                    theme.colorScheme.surface.withValues(alpha: 0.92),
+                    theme.colorScheme.surface.withValues(alpha: 0.76),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(26),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.72),
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
                   width: 1.2,
                 ),
                 boxShadow: [
@@ -596,7 +829,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text(
                     title,
                     style: TextStyle(
-                      color: darkText,
+                      color: theme.colorScheme.onSurface,
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
                     ),
@@ -604,7 +837,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 6),
                   Text(
                     subtitle,
-                    style: const TextStyle(color: Colors.black54, fontSize: 12),
+                    style: TextStyle(
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.62,
+                      ),
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
@@ -616,8 +854,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget homePage() {
-    final name = profile?['display_name'] ?? 'Friend';
+    final name = profile?['display_name'] ?? 'Do‘stim';
     final emoji = profile?['emoji_status'] ?? '😊';
+    final partnerName = partnerProfile?['display_name'] ?? 'Juftingiz';
+    final theme = Theme.of(context);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(22, 20, 22, 120),
@@ -641,7 +881,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Hello, $name $emoji',
+                      'Salom, $name $emoji',
                       style: TextStyle(
                         color: darkText,
                         fontSize: 23,
@@ -649,187 +889,207 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
-                      'Your little world starts here.',
-                      style: TextStyle(color: Colors.black54),
+                    Text(
+                      'Sizning kichik olamingiz shu yerdan boshlanadi.',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.62,
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
               GestureDetector(
-                onTap: () => setState(() => selectedIndex = 4),
+                onTap: () => _selectTab(5),
                 child: avatar(radius: 27),
               ),
             ],
           ),
 
           const SizedBox(height: 28),
-
-          // Main Together card
-          ClipRRect(
-            borderRadius: BorderRadius.circular(30),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(23),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFB9A9F1), Color(0xFF8F7AD8)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(30),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.38),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: purple.withValues(alpha: 0.22),
-                      blurRadius: 28,
-                      offset: const Offset(0, 12),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      Icons.favorite_rounded,
-                      color: Colors.white,
-                      size: 35,
-                    ),
-                    const SizedBox(height: 18),
-                    const Text(
-                      'Your shared world',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'A special space for two people.',
-                      style: TextStyle(color: Colors.white70, fontSize: 14),
-                    ),
-                    const SizedBox(height: 22),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 15,
-                        vertical: 11,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.38),
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.people_alt_rounded,
-                            color: Colors.white,
-                            size: 18,
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Connect your person',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 30),
-
-          sectionTitle('Your space', 'Everything important in one place.'),
-
-          const SizedBox(height: 18),
-
+          _connectionCard(partnerName),
+          const SizedBox(height: 24),
+          sectionTitle('Sizning olamingiz', 'Eng muhim lahzalar bir joyda.'),
+          const SizedBox(height: 14),
           GridView.count(
             crossAxisCount: 2,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 13,
-            mainAxisSpacing: 13,
-            childAspectRatio: 1.12,
+            crossAxisSpacing: 11,
+            mainAxisSpacing: 11,
+            childAspectRatio: 1.35,
             children: [
               featureCard(
-                'Chat',
-                'Talk together',
+                'Suhbat',
+                'Birga suhbatlashing',
                 Icons.chat_bubble_rounded,
-                const Color(0xFF9B87D4),
-                () => setState(() => selectedIndex = 1),
+                TogetherColors.primary,
+                () => _selectTab(1),
               ),
               featureCard(
-                'Memories',
-                'Save moments',
-                Icons.photo_library_rounded,
-                const Color(0xFFE99AB8),
-                () => setState(() => selectedIndex = 2),
-              ),
-              featureCard(
-                'Notes',
-                'Little reminders',
-                Icons.sticky_note_2_rounded,
-                const Color(0xFFE5B76D),
-                () => setState(() => selectedIndex = 3),
-              ),
-              featureCard(
-                'Location',
-                'Share with consent',
+                'Joylashuv',
+                'Rozilik bilan ulashing',
                 Icons.location_on_rounded,
-                const Color(0xFF79B9A2),
-                () => showComingSoon('Location'),
+                const Color(0xFF78B99D),
+                () => _selectTab(2),
+              ),
+              featureCard(
+                'Eslatmalar',
+                'Fikrlaringizni yozib boring',
+                Icons.calendar_month_rounded,
+                const Color(0xFF9A82D8),
+                () => _selectTab(4),
+              ),
+              featureCard(
+                'Galereya',
+                'Birgalikdagi suratlar',
+                Icons.photo_library_rounded,
+                const Color(0xFFD58AA8),
+                () => _selectTab(3),
+              ),
+              featureCard(
+                'Xotiralar',
+                'Sevimli lahzalarni saqlang',
+                Icons.auto_awesome_rounded,
+                const Color(0xFFE2A9B7),
+                () => _selectTab(3),
+              ),
+              featureCard(
+                'Sozlamalar',
+                'Ilova sozlamalari',
+                Icons.settings_rounded,
+                const Color(0xFF9A8DB6),
+                () => _selectTab(5),
               ),
             ],
           ),
 
           const SizedBox(height: 25),
 
-          InkWell(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const PairingScreen()),
-              );
-            },
-            borderRadius: BorderRadius.circular(15),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
+          if (coupleId == null)
+            InkWell(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const PairingScreen(),
+                  ),
+                ).then((_) => loadProfile());
+              },
+              borderRadius: BorderRadius.circular(15),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 15,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: theme.colorScheme.outlineVariant),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.people_alt_rounded, color: purple, size: 18),
+                    SizedBox(width: 8),
+                    Text(
+                      'Juftingizni ulang',
+                      style: TextStyle(
+                        color: purple,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _connectionCard(String partnerName) {
+    final theme = Theme.of(context);
+    final isPaired = coupleId != null;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.45)),
+        boxShadow: [
+          BoxShadow(
+            color: TogetherColors.primary.withValues(alpha: 0.07),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          avatar(radius: 23),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Column(
                 children: [
-                  Icon(Icons.people_alt_rounded, color: Colors.white, size: 18),
-                  SizedBox(width: 8),
+                  Icon(
+                    Icons.favorite_rounded,
+                    color: TogetherColors.primary,
+                    size: 19,
+                  ),
+                  const SizedBox(height: 4),
                   Text(
-                    'Connect your person',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
+                    isPaired ? 'Ulangan' : 'Birgalikdagi makon',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.62,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
           ),
+          CircleAvatar(
+            radius: 23,
+            backgroundColor: TogetherColors.primary.withValues(alpha: 0.12),
+            backgroundImage: partnerAvatarUrl == null
+                ? null
+                : NetworkImage(partnerAvatarUrl!),
+            child: partnerAvatarUrl == null
+                ? Icon(
+                    isPaired
+                        ? Icons.person_rounded
+                        : Icons.person_add_alt_1_rounded,
+                    color: TogetherColors.primary,
+                  )
+                : null,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              isPaired ? partnerName : 'Hali ulanmagan',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (!isPaired)
+            IconButton(
+              tooltip: 'Juftingizni ulang',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const PairingScreen()),
+              ).then((_) => loadProfile()),
+              icon: const Icon(Icons.arrow_forward_rounded),
+            ),
         ],
       ),
     );
@@ -837,7 +1097,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void showComingSoon(String title) {
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$title is coming soon!')));
+        .showSnackBar(SnackBar(content: Text('$title tez orada qo‘shiladi.')));
   }
 
   Widget placeholderPage(String title, String subtitle, IconData icon) {
@@ -869,11 +1129,15 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.black54, fontSize: 15),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.62),
+                fontSize: 15,
+              ),
             ),
             const SizedBox(height: 20),
             const Text(
-              'Coming soon ✨',
+              'Tez orada qo‘shiladi ✨',
               style: TextStyle(color: purple, fontWeight: FontWeight.bold),
             ),
           ],
@@ -883,6 +1147,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget profilePage() {
+    final theme = Theme.of(context);
     final name = profile?['display_name'] ?? '';
     final bio = profile?['bio'] ?? '';
     final phone = profile?['phone_number'] ?? '';
@@ -897,7 +1162,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Text(
             '$emoji  $name',
             style: TextStyle(
-              color: darkText,
+              color: theme.colorScheme.onSurface,
               fontSize: 26,
               fontWeight: FontWeight.bold,
             ),
@@ -905,17 +1170,40 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 8),
           Text(
             supabase.auth.currentUser?.email ?? '',
-            style: const TextStyle(color: Colors.black54),
+            style: TextStyle(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+            ),
           ),
           const SizedBox(height: 12),
           Text(
             bio,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.black54),
+            style: TextStyle(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+            ),
           ),
           if (phone.toString().isNotEmpty) ...[
             const SizedBox(height: 12),
             Text('☎  $phone'),
+          ],
+          if (coupleId != null) ...[
+            const SizedBox(height: 22),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _managePairDisconnect,
+                icon: const Icon(Icons.link_off_rounded),
+                label: const Text('Vaqtincha juftlikni uzish'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: theme.colorScheme.error,
+                ),
+              ),
+            ),
+            Text(
+              'Ulanish faqat ikkalangiz tasdiqlagandan keyin uziladi.',
+              style: theme.textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
           ],
           const SizedBox(height: 30),
           SizedBox(
@@ -924,11 +1212,26 @@ class _HomeScreenState extends State<HomeScreen> {
             child: FilledButton.icon(
               onPressed: editProfile,
               icon: const Icon(Icons.edit_rounded),
-              label: const Text('Edit Profile'),
+              label: const Text('Profilni tahrirlash'),
               style: FilledButton.styleFrom(
                 backgroundColor: purple,
                 foregroundColor: Colors.white,
               ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Card(
+            child: SwitchListTile(
+              secondary: Icon(
+                widget.darkModeEnabled
+                    ? Icons.dark_mode_rounded
+                    : Icons.light_mode_rounded,
+                color: purple,
+              ),
+              title: const Text('Qorong‘i rejim'),
+              subtitle: const Text('Ilovaning qorong‘i ko‘rinishini yoqish'),
+              value: widget.darkModeEnabled,
+              onChanged: widget.onDarkModeChanged,
             ),
           ),
           const SizedBox(height: 12),
@@ -937,10 +1240,19 @@ class _HomeScreenState extends State<HomeScreen> {
             height: 53,
             child: OutlinedButton.icon(
               onPressed: () async {
+                try {
+                  await LocationSharingService.stop(supabase);
+                } catch (error) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(error.toString())));
+                  }
+                }
                 await supabase.auth.signOut();
               },
               icon: const Icon(Icons.logout_rounded),
-              label: const Text('Log out'),
+              label: const Text('Chiqish'),
             ),
           ),
         ],
@@ -949,15 +1261,24 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget glassNavbar() {
+    final theme = Theme.of(context);
     final icons = [
       Icons.home_rounded,
       Icons.chat_bubble_rounded,
+      Icons.map_rounded,
       Icons.photo_library_rounded,
       Icons.sticky_note_2_rounded,
       Icons.person_rounded,
     ];
 
-    final labels = ['Home', 'Chat', 'Memories', 'Notes', 'Profile'];
+    final labels = [
+      'Bosh sahifa',
+      'Suhbat',
+      'Xarita',
+      'Xotiralar',
+      'Eslatmalar',
+      'Profil',
+    ];
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -968,10 +1289,10 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.52),
+              color: theme.colorScheme.surface.withValues(alpha: 0.94),
               borderRadius: BorderRadius.circular(32),
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.8),
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
                 width: 1.2,
               ),
               boxShadow: [
@@ -990,7 +1311,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () {
-                      setState(() => selectedIndex = index);
+                      _selectTab(index);
                     },
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 260),
@@ -1014,13 +1335,17 @@ class _HomeScreenState extends State<HomeScreen> {
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
                               color: selected
-                                  ? Colors.white.withValues(alpha: 0.72)
+                                  ? theme.colorScheme.surface
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(16),
                             ),
                             child: Icon(
                               icons[index],
-                              color: selected ? purple : Colors.black45,
+                              color: selected
+                                  ? purple
+                                  : theme.colorScheme.onSurface.withValues(
+                                      alpha: 0.55,
+                                    ),
                               size: 23,
                             ),
                           ),
@@ -1033,7 +1358,11 @@ class _HomeScreenState extends State<HomeScreen> {
                               fontWeight: selected
                                   ? FontWeight.bold
                                   : FontWeight.w500,
-                              color: selected ? purple : Colors.black54,
+                              color: selected
+                                  ? purple
+                                  : theme.colorScheme.onSurface.withValues(
+                                      alpha: 0.62,
+                                    ),
                             ),
                           ),
                         ],
@@ -1065,7 +1394,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Text('Profile loading error'),
+                const Text('Profilni yuklashda xatolik'),
                 Text(error!, textAlign: TextAlign.center),
                 const SizedBox(height: 15),
                 ElevatedButton(
@@ -1073,7 +1402,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     setState(() => loading = true);
                     loadProfile();
                   },
-                  child: const Text('Retry'),
+                  child: const Text('Qayta urinish'),
                 ),
               ],
             ),
@@ -1082,87 +1411,86 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    final pages = [
+    final pages = <Widget>[
       homePage(),
-      const ChatScreen(),
+      ChatScreen(onBack: _handleBack, isActive: selectedIndex == 1),
+      LocationScreen(
+        client: supabase,
+        coupleId: coupleId,
+        userId: supabase.auth.currentUser?.id,
+        userName: profile?['display_name']?.toString().trim().isNotEmpty == true
+            ? profile!['display_name'].toString()
+            : 'Men',
+        partnerName:
+            partnerProfile?['display_name']?.toString().trim().isNotEmpty ==
+                true
+            ? partnerProfile!['display_name'].toString()
+            : 'Juftingiz',
+      ),
       const MemoriesScreen(),
       const NotesScreen(),
       profilePage(),
     ];
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8F7FC),
-      extendBody: true,
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFFF8F7FC), Color(0xFFF3F0FF)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
+    final theme = Theme.of(context);
+    return PopScope(
+      canPop: selectedIndex == 0,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && selectedIndex != 0) _handleBack();
+      },
+      child: Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        extendBody: true,
+        body: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                theme.scaffoldBackgroundColor,
+                theme.colorScheme.surface,
+              ],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ),
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                top: -70,
+                right: -30,
+                child: Container(
+                  width: 200,
+                  height: 200,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: purple.withValues(
+                      alpha: theme.brightness == Brightness.dark ? 0.1 : 0.22,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                bottom: 80,
+                left: -40,
+                child: Container(
+                  width: 180,
+                  height: 180,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xFFE8C7E7).withValues(
+                      alpha: theme.brightness == Brightness.dark ? 0.06 : 0.16,
+                    ),
+                  ),
+                ),
+              ),
+              SafeArea(
+                bottom: false,
+                child: IndexedStack(index: selectedIndex, children: pages),
+              ),
+            ],
           ),
         ),
-        child: Stack(
-          children: [
-            Positioned(
-              top: -70,
-              right: -30,
-              child: Container(
-                width: 200,
-                height: 200,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFFB9A8F3).withValues(alpha: 0.35),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: 80,
-              left: -40,
-              child: Container(
-                width: 180,
-                height: 180,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFFE8C7E7).withValues(alpha: 0.22),
-                ),
-              ),
-            ),
-            SafeArea(
-              bottom: false,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 420),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                transitionBuilder: (child, animation) {
-                  return FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position:
-                          Tween<Offset>(
-                                begin: const Offset(0.08, 0),
-                                end: Offset.zero,
-                              )
-                              .chain(CurveTween(curve: Curves.easeOutCubic))
-                              .animate(animation),
-                      child: ScaleTransition(
-                        scale: Tween<double>(begin: 0.97, end: 1)
-                            .chain(CurveTween(curve: Curves.easeOutCubic))
-                            .animate(animation),
-                        child: child,
-                      ),
-                    ),
-                  );
-                },
-                child: KeyedSubtree(
-                  key: ValueKey<int>(selectedIndex),
-                  child: pages[selectedIndex],
-                ),
-              ),
-            ),
-          ],
-        ),
+        bottomNavigationBar: glassNavbar(),
       ),
-      bottomNavigationBar: glassNavbar(),
     );
   }
 }
@@ -1298,7 +1626,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() => uploading = false);
 
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Image error: $e')));
+          .showSnackBar(SnackBar(content: Text('Rasmda xatolik: $e')));
     }
   }
 
@@ -1311,7 +1639,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               ListTile(
                 leading: const Icon(Icons.photo_library),
-                title: const Text('Choose from gallery'),
+                title: const Text('Galereyadan tanlash'),
                 onTap: () {
                   Navigator.pop(context);
                   pickAvatar(ImageSource.gallery);
@@ -1319,7 +1647,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               ListTile(
                 leading: const Icon(Icons.camera_alt),
-                title: const Text('Take a photo'),
+                title: const Text('Suratga olish'),
                 onTap: () {
                   Navigator.pop(context);
                   pickAvatar(ImageSource.camera);
@@ -1328,7 +1656,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               if (avatarPath != null)
                 ListTile(
                   leading: const Icon(Icons.delete_outline),
-                  title: const Text('Remove current photo'),
+                  title: const Text('Joriy suratni olib tashlash'),
                   onTap: () {
                     Navigator.pop(context);
                     setState(() {
@@ -1348,7 +1676,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final name = nameController.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Enter your name')));
+          .showSnackBar(const SnackBar(content: Text('Ismingizni kiriting')));
       return;
     }
 
@@ -1374,7 +1702,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Save error: $e')));
+          .showSnackBar(SnackBar(content: Text('Saqlashda xatolik: $e')));
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -1390,8 +1718,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Edit Profile')),
+      appBar: AppBar(title: const Text('Profilni tahrirlash')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -1403,7 +1732,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 children: [
                   CircleAvatar(
                     radius: 65,
-                    backgroundColor: const Color(0xFFECE5FA),
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
                     backgroundImage: avatarUrl != null
                         ? NetworkImage(avatarUrl!)
                         : null,
@@ -1426,13 +1755,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            const Text('Tap photo to change'),
+            const Text('Suratni o‘zgartirish uchun bosing'),
             const SizedBox(height: 28),
             TextField(
               controller: nameController,
               maxLength: 40,
               decoration: const InputDecoration(
-                labelText: 'Your name',
+                labelText: 'Ismingiz',
                 prefixIcon: Icon(Icons.person_outline),
                 border: OutlineInputBorder(),
               ),
@@ -1444,7 +1773,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               keyboardType: TextInputType.phone,
               maxLength: 20,
               decoration: const InputDecoration(
-                labelText: 'Phone number',
+                labelText: 'Telefon raqami',
                 hintText: '+998 90 123 45 67',
                 prefixIcon: Icon(Icons.phone),
                 border: OutlineInputBorder(),
@@ -1457,7 +1786,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               maxLength: 150,
               maxLines: 3,
               decoration: const InputDecoration(
-                labelText: 'About me',
+                labelText: 'Men haqimda',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -1466,7 +1795,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'My mood',
+                'Kayfiyatim',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
@@ -1488,12 +1817,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: selected
-                          ? const Color(0xFFE6DDF8)
-                          : const Color(0xFFF5F2FA),
+                          ? purple.withValues(alpha: 0.2)
+                          : theme.colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(14),
-                      border: selected
-                          ? Border.all(color: purple, width: 2)
-                          : null,
+                      border: Border.all(
+                        color: selected
+                            ? purple
+                            : theme.colorScheme.outlineVariant,
+                        width: selected ? 2 : 1,
+                      ),
                     ),
                     child: Text(emoji, style: const TextStyle(fontSize: 25)),
                   ),
@@ -1510,7 +1842,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onPressed: saving || uploading ? null : saveProfile,
                 child: saving
                     ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('Save Profile'),
+                    : const Text('Profilni saqlash'),
               ),
             ),
           ],
