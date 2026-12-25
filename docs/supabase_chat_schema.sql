@@ -1,5 +1,7 @@
 -- ==============================================================================
 -- TOGETHER APP: REAL-TIME CHAT & ATTACHMENTS SCHEMA
+-- LEGACY: Superseded by supabase/migrations/20261105160000_together_backend_baseline.sql.
+-- Do not apply this script to a current Together or production database.
 -- Run this script in the Supabase SQL Editor (https://supabase.com/dashboard)
 -- ==============================================================================
 

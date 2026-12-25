@@ -33,7 +33,7 @@ android {
             localProperties.getProperty("GOOGLE_MAPS_API_KEY", "")
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
+        // You can force using the value of versionCode by specifying the -P force-version-code-ignoring-abi=true
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -41,9 +41,43 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            val keyProperties = Properties()
+            val keyPropertiesFile = rootProject.file("key.properties")
+            if (keyPropertiesFile.exists()) {
+                keyPropertiesFile.inputStream().use { keyProperties.load(it) }
+            }
+            val keystoreFile = rootProject.file(keyProperties.getProperty("storeFile", ""))
+
+            val ksAlias = keyProperties.getProperty("keyAlias", "")
+            val ksStorePassword = keyProperties.getProperty("storePassword", "")
+            val ksKeyPassword = keyProperties.getProperty("keyPassword", "")
+
+            // This block is evaluated for EVERY build (also debug). Only fail
+            // when a release build is actually requested, so `flutter run`
+            // keeps working on a machine without the upload key.
+            val releaseRequested = gradle.startParameter.taskNames.any {
+                it.contains("release", ignoreCase = true)
+            }
+            val signingProblem = when {
+                !keyPropertiesFile.exists() ->
+                    "android/key.properties is missing. Create it with storeFile, keyAlias, storePassword, and keyPassword."
+                !keystoreFile.isFile ->
+                    "keystore file not found at ${keystoreFile.absolutePath}. Create android/together-upload-key.jks."
+                ksAlias.isEmpty() || ksStorePassword.isEmpty() || ksKeyPassword.isEmpty() ->
+                    "key.properties is missing keyAlias, storePassword, or keyPassword. Fill in all values in android/key.properties."
+                else -> null
+            }
+
+            if (signingProblem == null) {
+                signingConfig = signingConfigs.create("release") {
+                    storeFile = keystoreFile
+                    keyAlias = ksAlias
+                    storePassword = ksStorePassword
+                    keyPassword = ksKeyPassword
+                }
+            } else if (releaseRequested) {
+                throw GradleException("Release signing not configured: $signingProblem")
+            }
         }
     }
 }

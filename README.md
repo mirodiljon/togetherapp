@@ -1,144 +1,158 @@
 # Together 💜
 
-A private mobile application for two connected people.
+Ikki o‘zaro bog‘langan inson uchun maxfiy mobil ilova.
 
-Together is a Flutter-based application designed to bring two close people together through private communication, shared memories, and consent-based live location sharing.
+Together Flutter’da yaratilmoqda. Ilova shaxsiy muloqot, birgalikdagi xotiralar
+va rozilikka asoslangan joylashuv ulashishni ko‘zda tutadi.
 
-## Project Information
+## Loyiha haqida
 
-- **Project:** Together
-- **Platform:** Android first
+- **Platforma:** avvalo Android
 - **Framework:** Flutter
-- **Language:** Dart
+- **Til:** Dart
 - **Backend:** Supabase
-- **Database:** PostgreSQL
-- **Authentication:** Supabase Auth
+- **Ma’lumotlar bazasi:** PostgreSQL
+- **Autentifikatsiya:** Supabase Auth
 - **Realtime:** Supabase Realtime
-- **Storage:** Supabase Storage
-- **Interface language:** Uzbek
-- **Theme:** Light and Dark
-- **Initial Budget:** $0
+- **Fayl saqlash:** Supabase Storage
+- **Interfeys tili:** o‘zbekcha va inglizcha (profil/Welcome ekranida tanlanadi)
+- **Mavzular:** yorug‘ va qorong‘i
+- **Boshlang‘ich budjet:** $0
 
-## Core Features
+## Hozirgi imkoniyatlar
 
-- Email and password authentication
-- Two-person pairing with invitation codes
-- Private realtime chat
-- Message delivery and read receipts
-- Online / Offline presence
-- Shared diary
-- Private image sharing
-- Consent-based live location sharing
-- Realtime pair map with stale-location indicators and a persistent Android sharing notification
-- Push notifications
-- Uzbek-language interface with persistent Light/Dark mode
-- Back navigation between the main app sections
+- Email va parol orqali ro‘yxatdan o‘tish/kirish
+- Taklif kodi bilan ikki kishilik juftlash
+- Maxfiy realtime chat va o‘qilganlik belgisi
+- Maxfiy rasm/video ulashish
+- Juftlik uchun realtime umumiy kundalik; avvalgi shaxsiy eslatmalar qurilmada
+  alohida saqlanadi
+- Chat xabarlarini ikki tomon ham muhim deb belgilashi
+- Juftingizning oxirgi online faolligini ko‘rsatish (75 soniyalik heartbeat)
+- Ilova ochiq paytdagi yangi xabar va kundalik yozuvlari uchun ichki
+  bildirishnomalar
+- Joylashuvni foydalanuvchining aniq roziligi bilan ulashish
+- Eskirgan joylashuvni alohida ko‘rsatish
+- Android’da joylashuv ulashilayotganda doimiy bildirishnoma
+- O‘zbekcha interfeys, yorug‘/qorong‘i mavzu va asosiy bo‘limlar orasida
+  navigatsiya
+- O‘zbekcha/inglizcha tilni tanlash va qurilmada saqlash
+- Qurilmada saqlanadigan shaxsiy qaydlar
 
-## Design
+Fon rejimidagi push bildirishnomalar (FCM/APNs) hali yo‘q; hozirgi bildirishnoma
+oqimi ilova ochiq paytdagi Realtime va UI bilan cheklangan. Presence taxminiy:
+ilova to‘satdan to‘xtasa yoki aloqa uzilsa, holat 75 soniyadan keyin offline
+deb qaraladi.
 
-- Primary color: `#8B78D6`
-- Light background: `#F8F7FC`
-- Dark background: `#14131B`
-- Light surface: `#FFFFFF`
-- Dark surface: `#211F2B`
-- Font: Inter
-- Design style: Soft Lavender
+## Dizayn
 
-## Privacy and Security
+- Asosiy rang: `#8B78D6`
+- Yorug‘ fon: `#F8F7FC`
+- Qorong‘i fon: `#14131B`
+- Yorug‘ sirt: `#FFFFFF`
+- Qorong‘i sirt: `#211F2B`
+- Shrift: Inter
+- Uslub: Soft Lavender
 
-- Supabase Row Level Security (RLS)
-- Secure authentication
-- No plaintext password storage
-- No service-role keys in the mobile application
-- Explicit consent for location sharing
-- Independent location sharing controls
-- No hidden tracking
-- Background location is only enabled after the user grants Android's "Allow all the time" permission
-- Sharing can be stopped in the app or from its persistent notification
-- Locations older than two minutes are shown as stale, not live
-- Location updates may pause if the device is offline, powered off, force-stops the app, or revokes permission
+## Maxfiylik va xavfsizlik
 
-## Location Sharing Setup
+- Maxfiy jadval ma’lumotlari uchun Supabase Row Level Security (RLS)
+- Parollar ochiq matnda saqlanmaydi
+- `service_role` kaliti mobil ilovaga kiritilmaydi
+- Joylashuv faqat ochiq rozilik bilan ulashiladi
+- Har bir foydalanuvchi o‘z joylashuv ulashishini to‘xtata oladi
+- Yashirin kuzatuv yo‘q
+- Fon rejimida joylashuv faqat Android’ning “Allow all the time” ruxsati
+  berilgandan keyin ishlaydi
+- Ikki daqiqadan eski koordinata LIVE deb ko‘rsatilmaydi
+- Qurilma o‘chsa, internet uzilsa, ilova majburan to‘xtatilsa yoki ruxsat
+  bekor qilinsa, yangilanishlar to‘xtashi mumkin
 
-Apply both `supabase/migrations/20261104220400_location_sharing.sql` and
-`supabase/migrations/20261104220500_temporary_pair_disconnect.sql` to the
-Supabase project before testing location sharing or pair disconnection. The
-location migration limits reads to the active pair and exposes validated
-functions for users to start, update, and stop their own shared location. A
-location is published immediately when sharing starts. Android continues in a
-visible foreground service; web location sharing runs only while the page is
-open and permission remains granted.
+## Joylashuv va backend sozlamalari
 
-The map uses Google Maps. Create a Google Maps Platform project, enable **Maps
-SDK for Android** and **Maps JavaScript API**, and create API keys restricted to
-the app's Android package/signing certificate and the web site's allowed
-referrers.
+Kanonik yangi backend sxemasi
+`supabase/migrations/20261105160000_together_backend_baseline.sql` faylida.
+Arxivlangan migratsiyalar yoki eski qo‘lda bajariladigan SQL skriptlarini
+qo‘llamang. Joylashuvni ulashish foydalanuvchi tomonidan aniq boshlanadi va
+istalgan payt to‘xtatilishi mumkin. Android ko‘rinadigan foreground service’dan
+foydalanadi; web’da ulashish faqat sahifa ochiq va ruxsat mavjud paytda davom
+etadi.
 
-- Android: add `GOOGLE_MAPS_API_KEY=your-key` to `android/local.properties`.
-- Web: replace `YOUR_GOOGLE_MAPS_API_KEY` in `web/index.html` and run with
-  `--dart-define=GOOGLE_MAPS_API_KEY=your-key` so the app can show a setup
-  warning if the key is missing.
+Production Supabase loyihasida baseline hali qo‘llanmagan va mavjud ma’lumot
+bor. Hozir provider backup/PITR ham yo‘q; remote sxemani dump qilish ham
+Docker vositasi bo‘lmagani sabab amalga oshmadi. Backup va sxema
+tasdiqlanmaguncha production reset/migration qilmang. Bosqichlar
+[deploy qo‘llanmasida](docs/deployment_guide.md) berilgan.
 
-Google requires a billing account for Maps Platform. Dynamic Maps currently
-includes a monthly free usage cap, but usage beyond the cap can be charged.
-Set a budget and usage alerts, restrict the keys, and check Google's current
-pricing before enabling it. The app builds without a key, but Google Maps tiles
-will not render until the platform key and API are configured.
+Xotiralar private Supabase Storage bucket’da saqlanadi. Ilova ommaviy URL emas,
+xususiy fayl yo‘lini saqlaydi va qisqa muddatli signed URL oladi. “Eslatmalar”
+bo‘limi `SharedPreferences` ichida qoladi; u umumiy kundalik bilan
+sinxronlanmaydi.
 
-To run on a tablet, use `flutter run -d <device-id>` after enabling USB
-debugging. To run in Chrome, use
-`flutter run -d chrome --dart-define=GOOGLE_MAPS_API_KEY=your-key`. Web
-geolocation requires a secure HTTPS origin or localhost.
+Juftlikni uzish uchun ikkala foydalanuvchining alohida tasdig‘i kerak.
+Storage fayllarini ham tozalash uchun `couple-storage-cleanup` Edge Function
+va Database Webhook deploy/sozlanishi shart; aks holda xususiy fayllar
+saqlanib qolishi mumkin.
 
-Temporary pair disconnection requires both users to approve separately. A
-pending approval expires after 30 days; either user can cancel or decline it.
+Xarita Google Maps’dan foydalanadi. Google Maps Platform’da Android uchun
+**Maps SDK for Android**, web uchun **Maps JavaScript API** yoqilib, API key’lar
+ilova imzosi va ruxsat etilgan web manzillar bilan cheklanishi kerak.
 
-Shared memories use a private Supabase Storage bucket. Run the existing
-`docs/supabase_memories_schema.sql` setup script, then apply
-`supabase/migrations/20261104220600_private_memory_storage.sql` to restrict
-uploads, reads, and deletes to the active couple. The migration converts
-previous public image URLs to private storage paths; the app then requests
-short-lived signed URLs for display.
+- Android: `GOOGLE_MAPS_API_KEY=your-key` ni `android/local.properties` ga
+  qo‘shing.
+- Web: `web/index.html` ichidagi `YOUR_GOOGLE_MAPS_API_KEY` qiymatini
+  almashtirib, ilovani
+  `--dart-define=GOOGLE_MAPS_API_KEY=your-key` bilan ishga tushiring.
 
-## Development Status
+Google Maps Platform billing hisobini talab qiladi. Oylik bepul foydalanish
+chegarasi bo‘lishi mumkin, ammo undan oshgan xarajat olinadi. Yoqishdan oldin
+joriy narxlarni tekshirib, budjet ogohlantirishlarini sozlang. API key
+bo‘lmasa ilova quriladi, lekin xarita qatlamlari ko‘rinmaydi.
 
-**Status:** In Development
+Planshetda USB debugging’ni yoqib `flutter run -d <device-id>` buyrug‘ini
+ishlating. Chrome’da quyidagi buyruqdan foydalaning; web geolocation uchun
+HTTPS yoki localhost kerak:
 
-**Target:** Android MVP
+```powershell
+flutter run -d chrome --dart-define=GOOGLE_MAPS_API_KEY=your-key
+```
 
-**Test Users:** 2
+## Ishlab chiqish holati
 
-**Budget:** $0
+- **Holati:** ishlab chiqilmoqda
+- **Maqsad:** Android MVP
+- **Sinov foydalanuvchilari:** 2
+- **Budjet:** $0
 
-## Getting Started
+## Boshlash
 
-Install Flutter dependencies:
+Flutter bog‘liqliklarini o‘rnating:
 
 ```bash
 flutter pub get
 ```
 
-Run the application:
+Ilovani ishga tushiring:
 
 ```bash
 flutter run
 ```
 
-Run tests:
+Testlarni bajaring:
 
 ```bash
 flutter test
 ```
 
-## Development Principles
+## Ishlash tamoyillari
 
-- Work step by step.
-- Preserve existing functionality.
-- Test each feature before proceeding.
-- Prioritize privacy and security.
-- Avoid paid services without approval.
-- Keep the code maintainable and efficient.
+- Bosqichma-bosqich ishlash
+- Mavjud xatti-harakatlarni saqlash
+- Keyingi imkoniyatga o‘tishdan oldin test qilish
+- Maxfiylik va xavfsizlikni ustun qo‘yish
+- Tasdiqsiz pullik xizmat qo‘shmaslik
+- Kodni tushunarli va qo‘llab-quvvatlashga qulay saqlash
 
 ---
 
-**Together — Closer, Wherever You Are. 💜**
+**Together — masofa bo‘lsa ham birga. 💜**

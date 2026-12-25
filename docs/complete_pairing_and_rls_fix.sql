@@ -1,6 +1,8 @@
 -- ==============================================================================
 -- TOGETHER APP: COMPLETE PAIRING & RLS SYSTEM FIX
 -- File: docs/complete_pairing_and_rls_fix.sql
+-- LEGACY: Superseded by supabase/migrations/20261105160000_together_backend_baseline.sql.
+-- Do not apply this script to a current Together or production database.
 -- 
 -- Ushbu skriptni Supabase SQL Editor'da (https://supabase.com/dashboard) Run qiling.
 -- Barcha infinite recursion va taklif kodi yaratishdagi xatolarni bir vaqtda to'liq tuzatadi!

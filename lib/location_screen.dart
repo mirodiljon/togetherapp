@@ -8,7 +8,10 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide MapType;
 
+import 'core/localization.dart';
+import 'core/responsive_layout.dart';
 import 'core/supabase_config.dart';
+import 'core/location/avatar_marker_cache.dart';
 import 'location_sharing_service.dart';
 
 const _staleAfter = Duration(minutes: 2);
@@ -23,6 +26,9 @@ class LocationScreen extends StatefulWidget {
     required this.userId,
     required this.userName,
     required this.partnerName,
+    this.userAvatarPath,
+    this.partnerUserId,
+    this.partnerAvatarPath,
     super.key,
   });
 
@@ -31,6 +37,9 @@ class LocationScreen extends StatefulWidget {
   final String? userId;
   final String userName;
   final String partnerName;
+  final String? userAvatarPath;
+  final String? partnerUserId;
+  final String? partnerAvatarPath;
 
   @override
   State<LocationScreen> createState() => _LocationScreenState();
@@ -46,6 +55,10 @@ class _LocationScreenState extends State<LocationScreen> {
   bool _webSharing = false;
   bool _working = false;
   MapType _mapType = MapType.normal;
+  Map<String, BitmapDescriptor> _avatarMarkers = {};
+  List<SharedLocation> _currentLocations = [];
+  String _lastFitIds = '';
+  final Set<String> _prevStaleUserIds = {};
 
   @override
   void initState() {
@@ -56,8 +69,44 @@ class _LocationScreenState extends State<LocationScreen> {
       FlutterForegroundTask.addTaskDataCallback(_onTaskData);
     }
     _freshnessTimer = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      final locations = _currentLocations;
+      final nowStale = locations.where((l) => l.isStale).map((l) => l.userId).toSet();
+      if (nowStale != _prevStaleUserIds) {
+        _prevStaleUserIds
+          ..clear()
+          ..addAll(nowStale);
+        setState(() {});
+      }
     });
+    _loadAvatarMarkers();
+  }
+
+  Future<void> _loadAvatarMarkers() async {
+    final markers = <String, BitmapDescriptor>{};
+    if (widget.userId != null && widget.userAvatarPath != null) {
+      final marker = await AvatarMarkerCache.getMarker(
+        client: widget.client,
+        userId: widget.userId!,
+        avatarPath: widget.userAvatarPath!,
+        isOwn: true,
+      );
+      markers[widget.userId!] = marker;
+    }
+    if (widget.partnerUserId != null && widget.partnerAvatarPath != null) {
+      final marker = await AvatarMarkerCache.getMarker(
+        client: widget.client,
+        userId: widget.partnerUserId!,
+        avatarPath: widget.partnerAvatarPath!,
+        isOwn: false,
+      );
+      markers[widget.partnerUserId!] = marker;
+    }
+    if (mounted) {
+      setState(() {
+        _avatarMarkers = markers;
+      });
+    }
   }
 
   @override
@@ -72,8 +121,11 @@ class _LocationScreenState extends State<LocationScreen> {
   @override
   void dispose() {
     _freshnessTimer?.cancel();
-    if (!kIsWeb) FlutterForegroundTask.removeTaskDataCallback(_onTaskData);
+    if (!kIsWeb) {
+      FlutterForegroundTask.removeTaskDataCallback(_onTaskData);
+    }
     _mapController?.dispose();
+    AvatarMarkerCache.clearCache();
     super.dispose();
   }
 
@@ -100,15 +152,16 @@ class _LocationScreenState extends State<LocationScreen> {
   }
 
   Future<void> _enableSharing() async {
+    final languageCode = Localizations.localeOf(context).languageCode;
     setState(() => _working = true);
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         if (kIsWeb) {
-          _showMessage('Brauzer ishlatayotgan qurilmada GPS’ni yoqing.');
+          _showMessage('Brauzer ishlatayotgan qurilmada GPS\'ni yoqing.');
           return;
         }
         final openSettings = await _confirmSettings(
-          title: 'GPS o‘chiq',
+          title: 'GPS o\'chiq',
           message:
               'Joylashuv ulashish uchun qurilma sozlamalarida GPS xizmatini '
               'yoqing.',
@@ -164,19 +217,22 @@ class _LocationScreenState extends State<LocationScreen> {
           title: 'Doimiy ruxsat kerak',
           message:
               'Fon rejimida joylashuv ulashish uchun Android sozlamalarida '
-              'Joylashuv ruxsatini “Har doim ruxsat berish” qilib tanlang. '
-              'Bu ruxsatni ilova sizning o‘rningizga yoqa olmaydi.',
+              'Joylashuv ruxsatini "Har doim ruxsat berish" qilib tanlang. '
+              'Bu ruxsatni ilova sizning o\'rningizga yoqa olmaydi.',
           buttonLabel: 'Ilova sozlamalari',
         );
         if (openSettings) await Geolocator.openAppSettings();
         return;
       }
 
-      await LocationSharingService.start(widget.client);
+      await LocationSharingService.start(
+        widget.client,
+        languageCode: languageCode,
+      );
       if (mounted) {
         setState(() => _serviceRunning = true);
         _showMessage(
-          'Joylashuv ulashish yoqildi. Bildirishnoma doim ko‘rinib turadi.',
+          'Joylashuv ulashish yoqildi. Bildirishnoma doim ko\'rinib turadi.',
         );
       }
     } catch (error) {
@@ -199,7 +255,7 @@ class _LocationScreenState extends State<LocationScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('Bekor qilish'),
+                child: Text(tr(context, uz: 'Bekor qilish', en: 'Cancel')),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
@@ -220,11 +276,11 @@ class _LocationScreenState extends State<LocationScreen> {
           _serviceRunning = false;
           _webSharing = false;
         });
-        _showMessage('Joylashuv ulashish to‘xtatildi.');
+        _showMessage('Joylashuv ulashish to\'xtatildi.');
       }
     } catch (error) {
       if (mounted) {
-        _showMessage('Joylashuvni to‘xtatishda xatolik: $error');
+        _showMessage('Joylashuvni to\'xtatishda xatolik: $error');
       }
     } finally {
       if (mounted) setState(() => _working = false);
@@ -305,6 +361,7 @@ class _LocationScreenState extends State<LocationScreen> {
             .map(SharedLocation.tryParse)
             .whereType<SharedLocation>()
             .toList();
+        _currentLocations = locations;
         SharedLocation? ownLocation;
         SharedLocation? partnerLocation;
         for (final location in locations) {
@@ -321,122 +378,175 @@ class _LocationScreenState extends State<LocationScreen> {
             .toList();
 
         if (locations.isNotEmpty) {
-          WidgetsBinding.instance.addPostFrameCallback(
-            (_) => _fitLocations(locations),
-          );
+          final currentIds = locations.map((l) => l.userId).toSet().toString();
+          if (currentIds != _lastFitIds) {
+            _lastFitIds = currentIds;
+            WidgetsBinding.instance.addPostFrameCallback((_) => _fitLocations(locations));
+          }
         }
+
+        final padding = context.responsivePadding;
+        final isDesktop = context.isDesktop;
+        final statusSpacing = isDesktop ? 16.0 : 8.0;
+        final topVertical = isDesktop ? 16.0 : 10.0;
+        final bottomVertical = isDesktop ? 14.0 : 10.0;
+        final sectionGap = isDesktop ? 12.0 : 8.0;
+        final fabBottom = isDesktop ? 28.0 : 20.0;
+        final fabRight = isDesktop ? 20.0 : 12.0;
+        final mapRadius = isDesktop ? 24.0 : 20.0;
 
         return Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.map_rounded, color: theme.colorScheme.primary),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Xarita',
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
+            SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  padding,
+                  topVertical,
+                  padding,
+                  bottomVertical,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.map_rounded, color: theme.colorScheme.primary),
+                        SizedBox(width: isDesktop ? 12 : 10),
+                        Expanded(
+                          child: Text(
+                            tr(context, uz: 'Xarita', en: 'Map'),
+                            style: (isDesktop
+                                    ? theme.textTheme.headlineSmall
+                                    : theme.textTheme.titleLarge)
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Joylashuvlarni ko‘rsatish',
-                        onPressed: () => _fitCurrentLocations(locations),
-                        icon: const Icon(Icons.center_focus_strong_rounded),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _personStatus(
-                          context,
-                          name: widget.userName,
-                          location: ownLocation,
-                          isOwn: true,
+                        IconButton(
+                          tooltip: tr(
+                            context,
+                            uz: 'Joylashuvlarni ko\'rsatish',
+                            en: 'Show locations',
+                          ),
+                          onPressed: () => _fitCurrentLocations(locations),
+                          icon: const Icon(Icons.center_focus_strong_rounded),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _personStatus(
-                          context,
-                          name: widget.partnerName,
-                          location: partnerLocation,
-                          isOwn: false,
+                      ],
+                    ),
+                    SizedBox(height: sectionGap),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _personStatus(
+                            context,
+                            name: widget.userName,
+                            location: ownLocation,
+                            isOwn: true,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _working
-                          ? null
-                          : canStop
-                          ? _stopSharing
-                          : _enableSharing,
-                      icon: _working
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(
-                              canStop
-                                  ? Icons.location_off_rounded
-                                  : Icons.my_location_rounded,
-                            ),
-                      label: Text(
-                        _working
-                            ? 'Kuting...'
+                        SizedBox(width: statusSpacing),
+                        Expanded(
+                          child: _personStatus(
+                            context,
+                            name: widget.partnerName,
+                            location: partnerLocation,
+                            isOwn: false,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: sectionGap),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _working
+                            ? null
                             : canStop
-                            ? 'Ulashishni to‘xtatish'
-                            : 'Joylashuvimni ulashish',
+                                ? _stopSharing
+                                : _enableSharing,
+                        icon: _working
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Icon(
+                                canStop
+                                    ? Icons.location_off_rounded
+                                    : Icons.my_location_rounded,
+                              ),
+                        label: Text(
+                          _working
+                              ? tr(context, uz: 'Kuting...', en: 'Please wait...')
+                              : canStop
+                                  ? tr(
+                                      context,
+                                      uz: 'Ulashishni to\'xtatish',
+                                      en: 'Stop sharing',
+                                    )
+                                  : tr(
+                                      context,
+                                      uz: 'Joylashuvimni ulashish',
+                                      en: 'Share my location',
+                                    ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    kIsWeb
-                        ? 'Brauzerda joylashuv faqat sahifa ochiq turganda '
-                              'ulashiladi.'
-                        : 'Faqat o‘zingiz yoqsangiz ulashiladi. Istalgan payt '
-                              'to‘xtatishingiz mumkin.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  if (kIsWeb && googleMapsApiKey.isEmpty)
+                    SizedBox(height: isDesktop ? 8 : 4),
                     Text(
-                      'Google Maps web API kaliti sozlanmagan. README’dagi '
-                      'web kalit sozlamasini kiriting.',
+                      kIsWeb
+                          ? tr(
+                              context,
+                              uz: 'Brauzerda joylashuv faqat sahifa ochiq turganda ulashiladi.',
+                              en: 'On web, location is shared only while this page is open.',
+                            )
+                          : tr(
+                              context,
+                              uz: 'Faqat o\'zingiz yoqsangiz ulashiladi. Istalgan payt to\'xtatishingiz mumkin.',
+                              en: 'Location is shared only when you turn it on. You can stop anytime.',
+                            ),
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.error,
-                      ),
+                      style: theme.textTheme.bodySmall,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                ],
+                    if (kIsWeb && googleMapsApiKey.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Google Maps web API kaliti sozlanmagan. README\'dagi '
+                          'web kalit sozlamasini kiriting.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
             if (snapshot.hasError)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
+                padding: EdgeInsets.symmetric(horizontal: padding),
                 child: Text(
-                  'Joylashuvlarni yuklab bo‘lmadi. Supabase migrationlari '
-                  'qo‘llanganini va internetni tekshiring. (${snapshot.error})',
+                  'Joylashuvlarni yuklab bo\'lmadi. Supabase migrationlari '
+                  'qo\'llanganini va internetni tekshiring. (${snapshot.error})',
                   style: TextStyle(color: theme.colorScheme.error),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             Expanded(
               child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(20),
-                ),
+                borderRadius:
+                    BorderRadius.vertical(top: Radius.circular(mapRadius)),
                 child: Stack(
                   children: [
                     GoogleMap(
@@ -458,20 +568,29 @@ class _LocationScreenState extends State<LocationScreen> {
                               markerId: MarkerId(location.userId),
                               position: location.point!,
                               alpha: location.isStale ? 0.65 : 1,
-                              icon: BitmapDescriptor.defaultMarkerWithHue(
-                                location.isStale
-                                    ? BitmapDescriptor.hueYellow
-                                    : location.userId == widget.userId
-                                    ? BitmapDescriptor.hueAzure
-                                    : BitmapDescriptor.hueRose,
-                              ),
+                              icon: _avatarMarkers[location.userId] ??
+                                  BitmapDescriptor.defaultMarkerWithHue(
+                                    location.isStale
+                                        ? BitmapDescriptor.hueYellow
+                                        : location.userId == widget.userId
+                                            ? BitmapDescriptor.hueAzure
+                                            : BitmapDescriptor.hueRose,
+                                  ),
                               infoWindow: InfoWindow(
                                 title: location.userId == widget.userId
                                     ? widget.userName
                                     : widget.partnerName,
                                 snippet: location.isStale
-                                    ? 'Eskirgan joylashuv'
-                                    : 'Jonli joylashuv · ${_formatUpdatedAt(location.updatedAt)}',
+                                    ? tr(
+                                        context,
+                                        uz: 'Eskirgan joylashuv',
+                                        en: 'Stale location',
+                                      )
+                                    : tr(
+                                        context,
+                                        uz: 'Jonli joylashuv · ${_formatUpdatedAt(location.updatedAt)}',
+                                        en: 'Live location · ${_formatUpdatedAt(location.updatedAt)}',
+                                      ),
                               ),
                             ),
                       },
@@ -484,12 +603,15 @@ class _LocationScreenState extends State<LocationScreen> {
                       Center(
                         child: PointerInterceptor(
                           child: Card(
-                            margin: const EdgeInsets.all(24),
+                            margin: EdgeInsets.all(padding),
                             child: Padding(
-                              padding: const EdgeInsets.all(16),
+                              padding: EdgeInsets.all(isDesktop ? 20 : 16),
                               child: Text(
-                                'Xaritada joylashuv ko‘rinishi uchun '
-                                'har biringiz uni alohida ulashishingiz kerak.',
+                                tr(
+                                  context,
+                                  uz: 'Xaritada joylashuv ko\'rinishi uchun har biringiz uni alohida ulashishingiz kerak.',
+                                  en: 'Each of you must separately enable sharing for locations to appear.',
+                                ),
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.bodyMedium,
                               ),
@@ -498,26 +620,37 @@ class _LocationScreenState extends State<LocationScreen> {
                         ),
                       ),
                     Positioned(
-                      right: 12,
-                      bottom: 20,
+                      right: fabRight,
+                      bottom: fabBottom,
                       child: PointerInterceptor(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            FloatingActionButton.small(
-                              heroTag: 'map_type',
-                              tooltip: 'Xarita turini almashtirish',
-                              onPressed: _toggleMapType,
-                              child: Icon(_mapTypeIcon),
-                            ),
-                            const SizedBox(height: 10),
-                            FloatingActionButton.small(
-                              heroTag: 'map_center',
-                              tooltip: 'Joylashuvlarni markazga olish',
-                              onPressed: () => _fitCurrentLocations(locations),
-                              child: const Icon(Icons.my_location_rounded),
-                            ),
-                          ],
+                        child: SafeArea(
+                          minimum: EdgeInsets.only(bottom: isDesktop ? 0 : 8),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FloatingActionButton.small(
+                                heroTag: 'map_type',
+                                tooltip: tr(
+                                  context,
+                                  uz: 'Xarita turini almashtirish',
+                                  en: 'Change map type',
+                                ),
+                                onPressed: _toggleMapType,
+                                child: Icon(_mapTypeIcon),
+                              ),
+                              SizedBox(height: isDesktop ? 12 : 10),
+                              FloatingActionButton.small(
+                                heroTag: 'map_center',
+                                tooltip: tr(
+                                  context,
+                                  uz: 'Joylashuvlarni markazga olish',
+                                  en: 'Center locations',
+                                ),
+                                onPressed: () => _fitCurrentLocations(locations),
+                                child: const Icon(Icons.my_location_rounded),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -532,12 +665,12 @@ class _LocationScreenState extends State<LocationScreen> {
   }
 
   IconData get _mapTypeIcon => switch (_mapType) {
-    MapType.normal => Icons.satellite_alt_rounded,
-    MapType.satellite => Icons.terrain_rounded,
-    MapType.terrain => Icons.layers_rounded,
-    MapType.hybrid => Icons.map_rounded,
-    _ => Icons.map_rounded,
-  };
+        MapType.normal => Icons.satellite_alt_rounded,
+        MapType.satellite => Icons.terrain_rounded,
+        MapType.terrain => Icons.layers_rounded,
+        MapType.hybrid => Icons.map_rounded,
+        _ => Icons.map_rounded,
+      };
 
   void _toggleMapType() {
     setState(() {
@@ -552,7 +685,9 @@ class _LocationScreenState extends State<LocationScreen> {
 
   String _formatUpdatedAt(DateTime updatedAt) {
     final minutes = DateTime.now().difference(updatedAt).inMinutes;
-    return minutes <= 0 ? 'hozir' : '$minutes daqiqa oldin';
+    return minutes <= 0
+        ? tr(context, uz: 'hozir', en: 'now')
+        : tr(context, uz: '$minutes daqiqa oldin', en: '$minutes minutes ago');
   }
 
   Widget _personStatus(
@@ -562,24 +697,33 @@ class _LocationScreenState extends State<LocationScreen> {
     required bool isOwn,
   }) {
     final theme = Theme.of(context);
+    final isDesktop = context.isDesktop;
+    final isTablet = context.isTablet;
     final stale = location?.point != null && location!.isStale;
     final isLive = location?.point != null && !stale;
     final label = location == null
-        ? 'Ulashilmagan'
+        ? tr(context, uz: 'Ulashilmagan', en: 'Not sharing')
         : location.point == null
-        ? 'Joylashuv olinmoqda'
-        : stale
-        ? 'Eskirgan'
-        : 'Jonli';
+            ? tr(context, uz: 'Joylashuv olinmoqda', en: 'Getting location')
+            : stale
+                ? tr(context, uz: 'Eskirgan', en: 'Stale')
+                : tr(context, uz: 'Jonli', en: 'Live');
     final color = isLive
         ? const Color(0xFF328B67)
         : theme.colorScheme.onSurface.withValues(alpha: 0.6);
+    final horizontalPad = isDesktop ? 14.0 : (isTablet ? 12.0 : 10.0);
+    final verticalPad = isDesktop ? 12.0 : 8.0;
+    final iconSize = isDesktop ? 24.0 : 21.0;
+    final gap = isDesktop ? 10.0 : 7.0;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: horizontalPad,
+        vertical: verticalPad,
+      ),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(isDesktop ? 16 : 14),
         border: Border.all(
           color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
         ),
@@ -589,21 +733,27 @@ class _LocationScreenState extends State<LocationScreen> {
           Icon(
             isOwn ? Icons.person_pin_circle_rounded : Icons.favorite_rounded,
             color: color,
-            size: 21,
+            size: iconSize,
           ),
-          const SizedBox(width: 7),
+          SizedBox(width: gap),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelLarge,
+                  style: (isDesktop
+                          ? theme.textTheme.titleSmall
+                          : theme.textTheme.labelLarge)
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 Text(
                   label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall?.copyWith(color: color),
                 ),
               ],
@@ -625,24 +775,42 @@ class _LocationScreenState extends State<LocationScreen> {
 
   Widget _notPaired(BuildContext context) {
     final theme = Theme.of(context);
+    final padding = context.responsivePadding;
+    final isDesktop = context.isDesktop;
+    final iconSize = isDesktop ? 72.0 : 54.0;
+    final gap = isDesktop ? 16.0 : 12.0;
+    final maxWidth = maxContentWidth(context);
+
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.location_on_outlined,
-              size: 54,
-              color: theme.colorScheme.primary,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Xaritadan foydalanish uchun avval juftingiz bilan bog‘laning.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium,
-            ),
-          ],
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: maxWidth == double.infinity ? 560 : maxWidth * 0.6,
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(padding * 1.5),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.location_on_outlined,
+                size: iconSize,
+                color: theme.colorScheme.primary,
+              ),
+              SizedBox(height: gap),
+              Text(
+                tr(
+                  context,
+                  uz: 'Xaritadan foydalanish uchun avval juftingiz bilan bog\'laning.',
+                  en: 'Connect with your partner to use the map.',
+                ),
+                textAlign: TextAlign.center,
+                style: (isDesktop
+                        ? theme.textTheme.headlineSmall
+                        : theme.textTheme.titleMedium)
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
         ),
       ),
     );

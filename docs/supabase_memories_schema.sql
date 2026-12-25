@@ -1,6 +1,8 @@
 -- ==============================================================================
 -- TOGETHER APP: SHARED MEMORIES SCHEMA
 -- File: docs/supabase_memories_schema.sql
+-- LEGACY: Superseded by supabase/migrations/20261105160000_together_backend_baseline.sql.
+-- Do not apply this script to a current Together or production database.
 -- Run in Supabase SQL Editor (https://supabase.com/dashboard)
 -- ==============================================================================
 

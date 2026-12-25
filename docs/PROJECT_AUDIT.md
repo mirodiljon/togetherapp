@@ -1,5 +1,11 @@
 # Together Flutter + Supabase Project Audit
 
+> **Tarixiy hisobot.** Backend bo‘yicha hozirgi manba
+> [`security_audit.md`](./security_audit.md) va
+> [`backend_contract.md`](./backend_contract.md). Bu hisobotdagi eski
+> migration yo‘llari [`../supabase/migrations_archive/`](../supabase/migrations_archive/)
+> ichiga ko‘chirilgan; eski SQL’larni yangi bazaga qo‘lda qo‘llamang.
+
 **Audit date:** 2026-11-05  
 **Scope:** Static inspection of the Flutter application, Supabase migrations and
 configuration, SQL setup documents, and repository tests.  

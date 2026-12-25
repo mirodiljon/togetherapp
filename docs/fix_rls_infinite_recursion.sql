@@ -1,6 +1,8 @@
 -- ==============================================================================
 -- MIGRATION: Fix Supabase RLS Infinite Recursion on couple_members (Error 42P17)
 -- File: docs/fix_rls_infinite_recursion.sql
+-- LEGACY: Superseded by supabase/migrations/20261105160000_together_backend_baseline.sql.
+-- Do not apply this script to a current Together or production database.
 -- 
 -- DESCRIPTION:
 -- Replaces recursive RLS subqueries with optimized SECURITY DEFINER helper functions.

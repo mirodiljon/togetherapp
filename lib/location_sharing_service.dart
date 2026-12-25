@@ -12,16 +12,21 @@ class LocationSharingService {
   static const _stopButtonId = 'stop_location_sharing';
   static Timer? _webLocationTimer;
   static bool _webPublishing = false;
+  static String _languageCode = 'uz';
 
-  static void initialize() {
+  static void initialize({String languageCode = 'uz'}) {
+    _languageCode = languageCode;
     if (kIsWeb) return;
     FlutterForegroundTask.initCommunicationPort();
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'together_location_sharing',
-        channelName: 'Joylashuv ulashish',
-        channelDescription:
-            'Joylashuvingiz juftingiz bilan ulashilayotganda ko‘rsatiladi.',
+        channelName: _languageCode == 'en'
+            ? 'Location sharing'
+            : 'Joylashuv ulashish',
+        channelDescription: _languageCode == 'en'
+            ? 'Shown while your location is shared with your partner.'
+            : 'Joylashuvingiz juftingiz bilan ulashilayotganda ko‘rsatiladi.',
         onlyAlertOnce: true,
       ),
       iosNotificationOptions: const IOSNotificationOptions(
@@ -39,7 +44,11 @@ class LocationSharingService {
     );
   }
 
-  static Future<void> start(SupabaseClient client) async {
+  static Future<void> start(
+    SupabaseClient client, {
+    String? languageCode,
+  }) async {
+    _languageCode = languageCode ?? _languageCode;
     if (kIsWeb) {
       throw UnsupportedError(
         'Joylashuv ulashishni Android ilovasidan boshlang.',
@@ -77,10 +86,17 @@ class LocationSharingService {
     final result = await FlutterForegroundTask.startService(
       serviceId: _serviceId,
       serviceTypes: const [ForegroundServiceTypes.location],
-      notificationTitle: 'Joylashuvingiz ulashilmoqda',
-      notificationText: 'Juftingiz bilan joylashuv ulashilmoqda.',
-      notificationButtons: const [
-        NotificationButton(id: _stopButtonId, text: 'To‘xtatish'),
+      notificationTitle: _languageCode == 'en'
+          ? 'Location is being shared'
+          : 'Joylashuvingiz ulashilmoqda',
+      notificationText: _languageCode == 'en'
+          ? 'Sharing your location with your partner.'
+          : 'Juftingiz bilan joylashuv ulashilmoqda.',
+      notificationButtons: [
+        NotificationButton(
+          id: _stopButtonId,
+          text: _languageCode == 'en' ? 'Stop' : 'To‘xtatish',
+        ),
       ],
       callback: startLocationSharingTask,
     );

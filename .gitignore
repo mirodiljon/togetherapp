@@ -12,3 +12,15 @@ android/key.properties
 *.keystore
 # Widget Preview related
 .widget_preview/
+
+# Local database backups
+local-backups/
+
+node_modules
+config/*.json
+android/local.properties
+
+# Old one-off scripts and file backups (kept locally, not in git)
+_archive/
+*.bak
+*.backup

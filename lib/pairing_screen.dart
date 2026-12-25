@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'core/theme/app_theme.dart';
+import 'core/responsive_layout.dart';
+import 'core/theme/together_colors.dart';
 
 class PairingScreen extends StatefulWidget {
   const PairingScreen({super.key});
@@ -147,7 +148,8 @@ class _PairingScreenState extends State<PairingScreen> {
       final res = await supabase.rpc('list_pair_requests');
       if (res != null) {
         final List<Map<String, dynamic>> list = [];
-        for (final item in (res as List)) {
+        final rawList = res is List ? res : [res];
+        for (final item in rawList) {
           if (item is Map<String, dynamic>) {
             list.add(item);
           } else if (item is Map) {
@@ -463,7 +465,7 @@ class _PairingScreenState extends State<PairingScreen> {
 
   Widget _buildUnpairedView() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      padding: EdgeInsets.symmetric(horizontal: context.responsivePadding, vertical: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -488,7 +490,7 @@ class _PairingScreenState extends State<PairingScreen> {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: Container(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(context.responsivePadding),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
@@ -557,8 +559,8 @@ class _PairingScreenState extends State<PairingScreen> {
                         children: [
                           Text(
                             currentInviteCode!,
-                            style: const TextStyle(
-                              fontSize: 28,
+                            style: TextStyle(
+                              fontSize: context.isMobile ? 22 : 28,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 6,
                               color: purple,
@@ -637,7 +639,7 @@ class _PairingScreenState extends State<PairingScreen> {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: Container(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(context.responsivePadding),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
@@ -758,7 +760,7 @@ class _PairingScreenState extends State<PairingScreen> {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: Container(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(context.responsivePadding),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [

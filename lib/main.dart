@@ -4,17 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pairing_screen.dart';
-import 'chat_screen.dart';
-import 'memories_screen.dart';
 import 'notes_screen.dart';
 import 'core/theme/app_theme.dart';
 import 'core/supabase_config.dart';
 import 'location_screen.dart';
 import 'location_sharing_service.dart';
 import 'welcome_screen.dart';
+import 'features/home/together_v3_home.dart';
+import 'features/chat/together_v3_chat.dart';
+import 'features/memories/together_v3_memories.dart';
+import 'features/profile/together_v3_profile.dart';
+import 'features/profile/together_v3_edit_profile.dart';
+import 'features/settings/together_v3_settings.dart';
+import 'core/theme/theme_controller.dart';
 
 const purple = TogetherColors.primary;
 final supabase = Supabase.instance.client;
@@ -26,11 +30,10 @@ String authErrorMessage(String message) {
       (normalized.contains('not allowed') ||
           normalized.contains('allow list'))) {
     return 'Email orqali kirish havolasi ishlashi uchun Supabase Auth '
-        'sozlamalaridagi yo‘naltirish manzillari ro‘yxatiga '
         'together://login-callback manzilini qo‘shing.';
   }
   if (normalized.contains('invalid login credentials')) {
-    return 'Email yoki parol noto‘g‘ri.';
+    return 'Email yoki parol noto‘g’ri.';
   }
   if (normalized.contains('email not confirmed')) {
     return 'Avval emailingizga yuborilgan havola orqali manzilni tasdiqlang.';
@@ -40,7 +43,7 @@ String authErrorMessage(String message) {
     return 'Bu email bilan akkaunt mavjud. Kirish bo‘limidan urinib ko‘ring.';
   }
   if (normalized.contains('invalid email')) {
-    return 'Email manzili noto‘g‘ri. Iltimos, qayta tekshiring.';
+    return 'Email manzili noto‘g’ri. Iltimos, qayta tekshiring.';
   }
   if (normalized.contains('password') &&
       (normalized.contains('weak') || normalized.contains('least'))) {
@@ -55,49 +58,47 @@ Future<void> main() async {
 
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
   LocationSharingService.initialize();
-  final preferences = await SharedPreferences.getInstance();
 
-  runApp(
-    TogetherApp(initialDarkMode: preferences.getBool('dark_mode') ?? false),
-  );
+  // One theme controller for the whole app. Settings, Home and Profile all
+  // change this same instance, and MaterialApp listens to it.
+  final themeController = ThemeController();
+  await themeController.initialize();
+
+  runApp(TogetherApp(themeController: themeController));
 }
 
-class TogetherApp extends StatefulWidget {
-  const TogetherApp({required this.initialDarkMode, super.key});
+class TogetherApp extends StatelessWidget {
+  const TogetherApp({required this.themeController, super.key});
 
-  final bool initialDarkMode;
+  final ThemeController themeController;
 
-  @override
-  State<TogetherApp> createState() => _TogetherAppState();
-}
-
-class _TogetherAppState extends State<TogetherApp> {
-  late bool _darkMode = widget.initialDarkMode;
-
-  Future<void> _setDarkMode(bool enabled) async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setBool('dark_mode', enabled);
-    if (mounted) setState(() => _darkMode = enabled);
+  void _setDarkMode(bool enabled) {
+    themeController.setThemeMode(
+      enabled ? ThemeModeOption.dark : ThemeModeOption.light,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Together',
-      themeMode: _darkMode ? ThemeMode.dark : ThemeMode.light,
-      theme: TogetherTheme.light,
-      darkTheme: TogetherTheme.dark,
-      locale: const Locale('uz'),
-      supportedLocales: const [Locale('uz'), Locale('en')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-      ],
-      home: AuthGate(
-        darkModeEnabled: _darkMode,
-        onDarkModeChanged: _setDarkMode,
+    return ListenableBuilder(
+      listenable: themeController,
+      builder: (context, _) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'Together',
+        themeMode: themeController.materialThemeMode,
+        theme: TogetherTheme.light,
+        darkTheme: TogetherTheme.dark,
+        locale: const Locale('uz'),
+        supportedLocales: const [Locale('uz'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        home: AuthGate(
+          themeController: themeController,
+          onDarkModeChanged: _setDarkMode,
+        ),
       ),
     );
   }
@@ -105,12 +106,12 @@ class _TogetherAppState extends State<TogetherApp> {
 
 class AuthGate extends StatelessWidget {
   const AuthGate({
-    required this.darkModeEnabled,
+    required this.themeController,
     required this.onDarkModeChanged,
     super.key,
   });
 
-  final bool darkModeEnabled;
+  final ThemeController themeController;
   final ValueChanged<bool> onDarkModeChanged;
 
   @override
@@ -120,8 +121,10 @@ class AuthGate extends StatelessWidget {
       builder: (context, snapshot) {
         if (supabase.auth.currentSession != null) {
           return HomeScreen(
-            darkModeEnabled: darkModeEnabled,
+            // The effective brightness also covers "system" theme mode.
+            darkModeEnabled: Theme.of(context).brightness == Brightness.dark,
             onDarkModeChanged: onDarkModeChanged,
+            themeController: themeController,
           );
         }
         return WelcomeScreen(
@@ -436,11 +439,13 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     required this.darkModeEnabled,
     required this.onDarkModeChanged,
+    required this.themeController,
     super.key,
   });
 
   final bool darkModeEnabled;
   final ValueChanged<bool> onDarkModeChanged;
+  final ThemeController themeController;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -452,6 +457,10 @@ class _HomeScreenState extends State<HomeScreen> {
   String? coupleId;
   String? avatarUrl;
   String? partnerAvatarUrl;
+  DateTime? coupleCreatedAt;
+  bool partnerOnline = false;
+  bool locationSharingActive = false;
+  final int _unreadNotificationCount = 0;
   bool loading = true;
   String? error;
   int selectedIndex = 0;
@@ -554,11 +563,51 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       }
 
+      // When the pair was created (for the "days together" counter) and
+      // whether the partner was recently active. Both are optional extras:
+      // a failure here must not block the home screen.
+      DateTime? pairedSince;
+      var pairedPartnerOnline = false;
+      if (pairedCoupleId != null) {
+        try {
+          final couple = await supabase
+              .from('couples')
+              .select('created_at')
+              .eq('id', pairedCoupleId)
+              .maybeSingle();
+          pairedSince = DateTime.tryParse(
+            couple?['created_at']?.toString() ?? '',
+          )?.toLocal();
+        } catch (_) {}
+
+        final partnerId = pairedProfile?['id']?.toString();
+        if (partnerId != null) {
+          try {
+            final presence = await supabase
+                .from('couple_presence')
+                .select('last_seen_at')
+                .eq('couple_id', pairedCoupleId)
+                .eq('user_id', partnerId)
+                .maybeSingle();
+            final lastSeen = DateTime.tryParse(
+              presence?['last_seen_at']?.toString() ?? '',
+            )?.toLocal();
+            if (lastSeen != null) {
+              final age = DateTime.now().difference(lastSeen);
+              pairedPartnerOnline =
+                  !age.isNegative && age <= const Duration(seconds: 75);
+            }
+          } catch (_) {}
+        }
+      }
+
       if (!mounted) return;
 
       setState(() {
         profile = result;
         coupleId = pairedCoupleId;
+        coupleCreatedAt = pairedSince;
+        partnerOnline = pairedPartnerOnline;
         avatarUrl = url;
         partnerProfile = pairedProfile;
         partnerAvatarUrl = pairedAvatarUrl;
@@ -735,13 +784,19 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => selectedIndex = _tabHistory.removeLast());
   }
 
+  void _showNotifications() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Bildirishnomalar tez orada qo‘shiladi.')),
+    );
+  }
+
   Widget avatar({double radius = 25}) {
     return CircleAvatar(
       radius: radius,
       backgroundColor: const Color(0xFFE7DDFB),
       backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl!) : null,
       child: avatarUrl == null
-          ? Icon(Icons.person_rounded, color: purple, size: radius)
+          ? const Icon(Icons.person_rounded, size: 70, color: purple)
           : null,
     );
   }
@@ -960,7 +1015,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 'Ilova sozlamalari',
                 Icons.settings_rounded,
                 const Color(0xFF9A8DB6),
-                () => _selectTab(5),
+                () => _selectTab(6),
               ),
             ],
           ),
@@ -1269,6 +1324,7 @@ class _HomeScreenState extends State<HomeScreen> {
       Icons.photo_library_rounded,
       Icons.sticky_note_2_rounded,
       Icons.person_rounded,
+      Icons.settings_rounded,
     ];
 
     final labels = [
@@ -1278,6 +1334,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'Xotiralar',
       'Eslatmalar',
       'Profil',
+      'Sozlamalar',
     ];
 
     return Padding(
@@ -1412,8 +1469,56 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final pages = <Widget>[
-      homePage(),
-      ChatScreen(onBack: _handleBack, isActive: selectedIndex == 1),
+      TogetherV3Home(
+        isDarkMode: widget.darkModeEnabled,
+        onDarkModeChanged: widget.onDarkModeChanged,
+        onNotificationTap: _showNotifications,
+        onPairingTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const PairingScreen()),
+          ).then((_) => loadProfile());
+        },
+        onProfileTap: () => _selectTab(5),
+        onChatTap: () => _selectTab(1),
+        onMemoriesTap: () => _selectTab(3),
+        onDiaryTap: () => _selectTab(4),
+        onNotesTap: () => _selectTab(4),
+        onLocationTap: () => _selectTab(2),
+        onSettingsTap: () => _selectTab(6),
+        isLoading: loading,
+        error: error,
+        onRetry: () {
+          setState(() => loading = true);
+          loadProfile();
+        },
+        userName: profile?['display_name']?.toString() ?? 'Do\u2019stim',
+        userEmoji: profile?['emoji_status']?.toString() ?? '\u{1F60A}',
+        avatarUrl: avatarUrl,
+        partnerName: partnerProfile?['display_name']?.toString() ?? 'Juftingiz',
+        partnerAvatarUrl: partnerAvatarUrl,
+        isPaired: coupleId != null,
+        coupleId: coupleId,
+        partnerOnline: partnerOnline,
+        unreadNotificationCount: _unreadNotificationCount,
+        // Days since the pair was created (not since the account was made).
+        togetherDays: coupleId != null && coupleCreatedAt != null
+            ? DateTime.now().difference(coupleCreatedAt!).inDays
+            : 0,
+      ),
+      // The ValueKey recreates the chat when the pair changes (for example
+      // right after pairing), so it never keeps listening to an old pair.
+      TogetherV3Chat(
+        key: ValueKey('chat-${coupleId ?? 'unpaired'}'),
+        isActive: selectedIndex == 1,
+        onBack: _handleBack,
+        coupleId: coupleId ?? '',
+        partnerId: partnerProfile?['id']?.toString() ?? '',
+        partnerName: partnerProfile?['display_name']?.toString() ?? 'Juftingiz',
+        partnerAvatarUrl: partnerAvatarUrl ?? '',
+        partnerOnline: partnerOnline,
+        currentUserId: supabase.auth.currentUser?.id ?? '',
+      ),
       LocationScreen(
         client: supabase,
         coupleId: coupleId,
@@ -1426,10 +1531,132 @@ class _HomeScreenState extends State<HomeScreen> {
                 true
             ? partnerProfile!['display_name'].toString()
             : 'Juftingiz',
+        userAvatarPath: profile?['avatar_path']?.toString(),
+        partnerUserId: partnerProfile?['id']?.toString(),
+        partnerAvatarPath: partnerProfile?['avatar_path']?.toString(),
       ),
-      const MemoriesScreen(),
-      const NotesScreen(),
-      profilePage(),
+      TogetherV3Memories(
+        key: ValueKey('memories-${coupleId ?? 'unpaired'}'),
+        onBack: _handleBack,
+        coupleId: coupleId ?? '',
+        currentUserId: supabase.auth.currentUser?.id ?? '',
+        partnerId: partnerProfile?['id']?.toString() ?? '',
+        partnerName: partnerProfile?['display_name']?.toString() ?? 'Juftingiz',
+      ),
+      NotesScreen(
+        key: ValueKey('notes-${coupleId ?? 'unpaired'}'),
+        onBack: _handleBack,
+      ),
+      ProfileV3Screen(
+        onBack: () => _selectTab(0),
+        onEditProfile: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => EditProfileV3Screen(
+                onBack: () => Navigator.pop(context),
+                onSave: (data) async {
+                  try {
+                    final user = supabase.auth.currentUser!;
+                    final updateData = <String, dynamic>{
+                      'display_name': data['display_name'],
+                      'bio': data['bio'],
+                      'phone_number': data['phone_number'],
+                      'emoji_status': data['emoji_status'],
+                      'updated_at': DateTime.now().toUtc().toIso8601String(),
+                    };
+                    if (data['avatar_changed'] == true) {
+                      updateData['avatar_path'] = data['avatar_path'];
+                    }
+                    // The profile row already exists (loadProfile creates it),
+                    // so a plain UPDATE is enough. It only touches columns the
+                    // database allows users to update.
+                    await supabase
+                        .from('profiles')
+                        .update(updateData)
+                        .eq('id', user.id);
+                    if (!context.mounted) return;
+                    Navigator.pop(context, true);
+                  } catch (e) {
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Profil saqlanmadi: $e')),
+                    );
+                  }
+                },
+                onCancel: () => Navigator.pop(context),
+                initialProfile: profile ?? {},
+                currentAvatarUrl: avatarUrl,
+                isLoading: false,
+              ),
+            ),
+          ).then((saved) {
+            if (saved == true) loadProfile();
+          });
+        },
+        onSignOut: () async {
+          try {
+            await LocationSharingService.stop(supabase);
+          } catch (_) {}
+          await supabase.auth.signOut();
+        },
+        onDisconnect: _managePairDisconnect,
+        onPair: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const PairingScreen()),
+          ).then((_) => loadProfile());
+        },
+        onDarkModeChanged: widget.onDarkModeChanged,
+        profile: profile,
+        partnerProfile: partnerProfile,
+        isPaired: coupleId != null,
+        coupleId: coupleId,
+        coupleCreatedAt: coupleCreatedAt,
+        avatarUrl: avatarUrl,
+        partnerAvatarUrl: partnerAvatarUrl,
+        isLoading: loading,
+        error: error,
+        onRefresh: () {
+          setState(() => loading = true);
+          loadProfile();
+        },
+        isDarkMode: widget.darkModeEnabled,
+      ),
+      SettingsV3Screen(
+        themeController: widget.themeController,
+        onThemeChanged: (_) {
+          // SettingsV3Screen already saved the mode on the shared controller;
+          // TogetherApp listens to it and rebuilds MaterialApp. Calling
+          // onDarkModeChanged here would turn "system" into light/dark.
+        },
+        isDarkMode: widget.darkModeEnabled,
+        onSignOut: () async {
+          try {
+            await LocationSharingService.stop(supabase);
+          } catch (_) {}
+          await supabase.auth.signOut();
+        },
+        onDisconnect: _managePairDisconnect,
+        onPairing: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const PairingScreen()),
+          ).then((_) => loadProfile());
+        },
+        isPaired: coupleId != null,
+        isLoading: loading,
+        onRefresh: () {
+          setState(() => loading = true);
+          loadProfile();
+        },
+        onLocationSharingTap: () => _selectTab(2),
+        locationSharingActive: locationSharingActive,
+        onNotificationPreferenceChanged: (key, value) {
+          // Notification preferences are stored device-locally in SharedPreferences
+          // by SettingsV3Screen. No server-side notification preference API exists.
+        },
+      ),
     ];
 
     final theme = Theme.of(context);

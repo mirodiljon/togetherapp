@@ -5,6 +5,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/localization.dart';
+import 'core/responsive_layout.dart';
+import 'core/theme/together_colors.dart';
 import 'pairing_screen.dart';
 
 class MemoriesScreen extends StatefulWidget {
@@ -18,7 +21,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
   final supabase = Supabase.instance.client;
   final ImagePicker _picker = ImagePicker();
 
-  static const Color purple = Color(0xFF9B87D4);
+  static const Color purple = TogetherColors.primary;
   Color get darkText => Theme.of(context).colorScheme.onSurface;
   Color get lightBg => Theme.of(context).scaffoldBackgroundColor;
 
@@ -84,18 +87,6 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
       if (membership != null && membership['couple_id'] != null) {
         final coupleId = membership['couple_id'].toString();
 
-        final partnerMembership = await supabase
-            .from('couple_members')
-            .select('user_id')
-            .eq('couple_id', coupleId)
-            .neq('user_id', user.id)
-            .maybeSingle();
-
-        if (partnerMembership != null) {
-          final pId = partnerMembership['user_id'];
-          await supabase.from('profiles').select().eq('id', pId).maybeSingle();
-        }
-
         if (mounted) {
           setState(() {
             _isPaired = true;
@@ -152,20 +143,20 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
         if (mounted) {
           setState(() {
             _tableMissingError =
-                'Xotiralar jadvali Supabase’da topilmadi. '
-                'supabase_memories_schema.sql sxemasini qo‘llang.';
+                'Xotiralar jadvali Supabaseâ€™da topilmadi. '
+                'supabase_memories_schema.sql sxemasini qoâ€˜llang.';
             _loadError = null;
           });
         }
       } else if (mounted) {
         setState(
-          () => _loadError = 'Xotiralarni yuklab bo‘lmadi: ${e.message}',
+          () => _loadError = 'Xotiralarni yuklab boâ€˜lmadi: ${e.message}',
         );
       }
     } catch (e) {
       debugPrint('Error loading memories: $e');
       if (mounted) {
-        setState(() => _loadError = 'Xotira rasmlarini ochib bo‘lmadi: $e');
+        setState(() => _loadError = 'Xotira rasmlarini ochib boâ€˜lmadi: $e');
       }
     }
   }
@@ -248,8 +239,12 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                   backgroundColor: Color(0xFFF0EAFE),
                   child: Icon(Icons.photo_library_rounded, color: purple),
                 ),
-                title: const Text(
-                  'Galereyadan tanlash',
+                title: Text(
+                  tr(
+                    context,
+                    uz: 'Galereyadan tanlash',
+                    en: 'Choose from gallery',
+                  ),
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 onTap: () => Navigator.pop(ctx, ImageSource.gallery),
@@ -262,8 +257,8 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                     color: Color(0xFFE99AB8),
                   ),
                 ),
-                title: const Text(
-                  'Kameraga suratga olish',
+                title: Text(
+                  tr(context, uz: 'Kameraga suratga olish', en: 'Take a photo'),
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 onTap: () => Navigator.pop(ctx, ImageSource.camera),
@@ -318,8 +313,14 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Xotira muvaffaqiyatli saqlandi! ✨'),
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                uz: 'Xotira muvaffaqiyatli saqlandi! âœ¨',
+                en: 'Memory saved! âœ¨',
+              ),
+            ),
             backgroundColor: purple,
           ),
         );
@@ -489,19 +490,19 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Xotirani o‘chirish'),
+        title: Text(tr(context, uz: 'Xotirani oâ€˜chirish', en: 'Delete memory')),
         content: const Text(
-          'Ushbu xotirani butunlay o‘chirib tashlamoqchimisiz?',
+          'Ushbu xotirani butunlay oâ€˜chirib tashlamoqchimisiz?',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Bekor qilish'),
+            child: Text(tr(context, uz: 'Bekor qilish', en: 'Cancel')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('O‘chirish'),
+            child: Text(tr(context, uz: 'Oâ€˜chirish', en: 'Delete')),
           ),
         ],
       ),
@@ -514,13 +515,18 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
           _memories.removeWhere((m) => m['id'] == memoryId);
         });
         if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('Xotira o‘chirildi')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                tr(context, uz: 'Xotira oâ€˜chirildi', en: 'Memory deleted'),
+              ),
+            ),
+          );
         }
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text('O‘chirishda xatolik: $e')));
+              .showSnackBar(SnackBar(content: Text('Oâ€˜chirishda xatolik: $e')));
         }
       }
     }
@@ -557,7 +563,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Xotira rasmini ochib bo‘lmadi: $error')),
+          SnackBar(content: Text('Xotira rasmini ochib boâ€˜lmadi: $error')),
         );
       }
     }
@@ -584,45 +590,65 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
       backgroundColor: lightBg,
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.surface,
-        title: const Text(
-          'Xotiralar',
+        title: Text(
+          tr(context, uz: 'Xotiralar', en: 'Memories'),
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
         actions: [
           IconButton(
-            tooltip: 'Xotira qo‘shish',
+            tooltip: tr(context, uz: 'Xotira qoâ€˜shish', en: 'Add memory'),
             icon: const Icon(Icons.add_photo_alternate_rounded, color: purple),
             onPressed: _uploading ? null : _pickAndUploadMemory,
           ),
           IconButton(
-            tooltip: 'Yangilash',
+            tooltip: tr(context, uz: 'Yangilash', en: 'Refresh'),
             icon: const Icon(Icons.refresh_rounded, color: purple),
             onPressed: _loadMemories,
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _uploading ? null : _pickAndUploadMemory,
-        backgroundColor: purple,
-        foregroundColor: Colors.white,
-        icon: _uploading
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            : const Icon(Icons.add_photo_alternate_rounded),
-        label: Text(_uploading ? 'Yuklanmoqda...' : 'Xotira qo‘shish'),
-      ),
+      floatingActionButton: context.isMobile
+          ? FloatingActionButton(
+              onPressed: _uploading ? null : _pickAndUploadMemory,
+              backgroundColor: purple,
+              foregroundColor: Colors.white,
+              child: _uploading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.add_photo_alternate_rounded),
+            )
+          : FloatingActionButton.extended(
+              onPressed: _uploading ? null : _pickAndUploadMemory,
+              backgroundColor: purple,
+              foregroundColor: Colors.white,
+              icon: _uploading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.add_photo_alternate_rounded),
+              label: Text(
+                _uploading
+                    ? tr(context, uz: 'Yuklanmoqda...', en: 'Uploading...')
+                    : tr(context, uz: 'Xotira qoâ€˜shish', en: 'Add memory'),
+              ),
+            ),
       body: Column(
         children: [
           if (_tableMissingError != null)
             Container(
-              margin: const EdgeInsets.all(12),
+              margin: EdgeInsets.all(context.responsivePadding * 0.75),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: const Color(0xFFFFF3CD),
@@ -647,7 +673,9 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                           Expanded(child: Text(_loadError!)),
                           TextButton(
                             onPressed: _loadMemories,
-                            child: const Text('Qayta urinish'),
+                            child: Text(
+                              tr(context, uz: 'Qayta urinish', en: 'Retry'),
+                            ),
                           ),
                         ],
                       ),
@@ -657,11 +685,17 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
             ),
           // Filter Tabs (Barchasi vs Sevimli)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Row(
+            padding: EdgeInsets.fromLTRB(context.responsivePadding, 12, context.responsivePadding, 8),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 8,
               children: [
                 _buildFilterChip(
-                  'Barchasi (${_memories.length})',
+                  tr(
+                    context,
+                    uz: 'Barchasi (${_memories.length})',
+                    en: 'All (${_memories.length})',
+                  ),
                   !_filterFavoritesOnly,
                   () {
                     setState(() => _filterFavoritesOnly = false);
@@ -669,7 +703,11 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                 ),
                 const SizedBox(width: 10),
                 _buildFilterChip(
-                  'Sevimli ❤️ (${_memories.where((m) => m['is_favorite'] == true).length})',
+                  tr(
+                    context,
+                    uz: 'Sevimli â¤ï¸ (${_memories.where((m) => m['is_favorite'] == true).length})',
+                    en: 'Favorites â¤ï¸ (${_memories.where((m) => m['is_favorite'] == true).length})',
+                  ),
                   _filterFavoritesOnly,
                   () {
                     setState(() => _filterFavoritesOnly = true);
@@ -682,13 +720,13 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
             child: filteredList.isEmpty
                 ? _buildEmptyState()
                 : GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+                    padding: EdgeInsets.fromLTRB(context.responsivePadding, 8, context.responsivePadding, 80),
                     gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
+                        SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: context.responsiveGridColumns,
                           crossAxisSpacing: 12,
                           mainAxisSpacing: 12,
-                          childAspectRatio: 0.8,
+                          childAspectRatio: responsiveGridChildAspectRatio(context),
                         ),
                     itemCount: filteredList.length,
                     itemBuilder: (context, index) {
@@ -872,7 +910,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
   Widget _buildEmptyState() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: EdgeInsets.all(context.responsivePadding * 2),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -891,7 +929,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
             const SizedBox(height: 20),
             Text(
               _filterFavoritesOnly
-                  ? 'Sevimli xotiralar yo‘q'
+                  ? 'Sevimli xotiralar yoâ€˜q'
                   : 'Birgalikdagi xotiralar',
               style: TextStyle(
                 fontSize: 20,
@@ -902,8 +940,8 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
             const SizedBox(height: 8),
             Text(
               _filterFavoritesOnly
-                  ? 'Yurakcha belgisini bosib, sevimli suratlaringizni bu yerga qo‘shing.'
-                  : 'Har bir unutilmas lahzani bu yerda saqlang. Birinchi suratingizni yuklang ✨',
+                  ? 'Yurakcha belgisini bosib, sevimli suratlaringizni bu yerga qoâ€˜shing.'
+                  : 'Har bir unutilmas lahzani bu yerda saqlang. Birinchi suratingizni yuklang âœ¨',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurface
@@ -920,7 +958,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
   Widget _buildUnpairedPlaceholder() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(28),
+        padding: EdgeInsets.all(context.responsivePadding * 1.75),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -938,7 +976,7 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
             ),
             const SizedBox(height: 24),
             Text(
-              'Birgalikdagi Xotiralar',
+              tr(context, uz: 'Birgalikdagi Xotiralar', en: 'Shared memories'),
               style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
@@ -947,7 +985,11 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
             ),
             const SizedBox(height: 10),
             Text(
-              'Xotiralar galereyasi faqat ulangan juftliklar uchun ochiq. Birgalikdagi fotosuratlarni saqlash uchun avval juftingizni ulang.',
+              tr(
+                context,
+                uz: 'Xotiralar galereyasi faqat ulangan juftliklar uchun ochiq. Birgalikdagi fotosuratlarni saqlash uchun avval juftingizni ulang.',
+                en: 'The memories gallery is only available to connected pairs. Connect with your partner to save shared photos.',
+              ),
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurface
@@ -964,7 +1006,13 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                 ).then((_) => _initMemories());
               },
               icon: const Icon(Icons.people_alt_rounded),
-              label: const Text('Juftingizni ulang'),
+              label: Text(
+                tr(
+                  context,
+                  uz: 'Juftingizni ulang',
+                  en: 'Connect with your partner',
+                ),
+              ),
               style: FilledButton.styleFrom(
                 backgroundColor: purple,
                 foregroundColor: Colors.white,

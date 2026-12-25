@@ -5,6 +5,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/localization.dart';
+import 'core/responsive_layout.dart';
 import 'pairing_screen.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -26,6 +28,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   static const Color purple = Color(0xFF9B87D4);
   Color get darkText => Theme.of(context).colorScheme.onSurface;
   Color get lightBg => Theme.of(context).scaffoldBackgroundColor;
+  bool get _presenceUnavailable =>
+      _presenceWriteUnavailable || _presenceReadUnavailable;
 
   bool _loading = true;
   bool _isPaired = false;
@@ -35,9 +39,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   List<Map<String, dynamic>> _messages = [];
   RealtimeChannel? _chatChannel;
   bool _isPartnerTyping = false;
+  bool _isPartnerOnline = false;
+  bool _presenceWriteUnavailable = false;
+  bool _presenceReadUnavailable = false;
+  DateTime? _partnerLastSeen;
   bool _sendingMessage = false;
   Timer? _typingTimer;
   Timer? _stopTypingDebounce;
+  Timer? _presenceTimer;
+  RealtimeChannel? _presenceChannel;
   bool _uploadingMedia = false;
   bool _appResumed = true;
   String? _tableMissingError;
@@ -63,7 +73,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final wasResumed = _appResumed;
     _appResumed = state == AppLifecycleState.resumed;
-    if (!wasResumed && _appResumed) _markMessagesReadIfVisible();
+    if (!wasResumed && _appResumed) {
+      _markMessagesReadIfVisible();
+      _startPresence();
+    } else if (wasResumed && !_appResumed) {
+      _stopPresence();
+    }
   }
 
   @override
@@ -73,7 +88,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _scrollController.dispose();
     _typingTimer?.cancel();
     _stopTypingDebounce?.cancel();
+    _presenceTimer?.cancel();
     _chatChannel?.unsubscribe();
+    _presenceChannel?.unsubscribe();
+    if (_coupleId != null) unawaited(_clearMyPresence());
     super.dispose();
   }
 
@@ -102,6 +120,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             });
             await _loadMessages();
             _subscribeToRealtime();
+            _startPresence();
             _markMessagesReadIfVisible();
             return;
           }
@@ -133,7 +152,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           final pId = partnerMembership['user_id'];
           pProfile = await supabase
               .from('profiles')
-              .select()
+              .select('id, display_name, bio, emoji_status, avatar_path')
               .eq('id', pId)
               .maybeSingle();
         }
@@ -149,6 +168,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // 3. Load messages & subscribe to realtime
         await _loadMessages();
         _subscribeToRealtime();
+        _startPresence();
         _markMessagesReadIfVisible();
       } else {
         if (mounted) {
@@ -212,7 +232,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         debugPrint('Error loading messages: ${e.message}');
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Xabarlarni yuklab bo‘lmadi: ${e.message}')),
+            SnackBar(
+              content: Text(
+                tr(
+                  context,
+                  uz: 'Xabarlarni yuklab bo‘lmadi: ${e.message}',
+                  en: 'Could not load messages: ${e.message}',
+                ),
+              ),
+            ),
           );
         }
       }
@@ -220,7 +248,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       debugPrint('Error loading messages: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Xabarlarni yuklab bo‘lmadi: $e')),
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                uz: 'Xabarlarni yuklab bo‘lmadi: $e',
+                en: 'Could not load messages: $e',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -284,6 +320,96 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       });
   }
 
+  void _startPresence() {
+    final coupleId = _coupleId;
+    if (coupleId == null || !_appResumed) return;
+    _presenceChannel?.unsubscribe();
+    _presenceChannel = supabase.channel('couple_presence_$coupleId')
+      ..onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'couple_presence',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'couple_id',
+          value: coupleId,
+        ),
+        callback: (_) => _refreshPartnerPresence(),
+      )
+      ..subscribe();
+
+    _presenceTimer?.cancel();
+    unawaited(_sendPresenceHeartbeat());
+    unawaited(_refreshPartnerPresence());
+    _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      unawaited(_sendPresenceHeartbeat());
+      unawaited(_refreshPartnerPresence());
+    });
+  }
+
+  void _stopPresence() {
+    _presenceTimer?.cancel();
+    _presenceTimer = null;
+    _presenceChannel?.unsubscribe();
+    _presenceChannel = null;
+    unawaited(_clearMyPresence());
+  }
+
+  Future<void> _sendPresenceHeartbeat() async {
+    try {
+      await supabase.rpc('update_my_presence');
+      if (mounted && _presenceWriteUnavailable) {
+        setState(() => _presenceWriteUnavailable = false);
+      }
+    } catch (error) {
+      debugPrint('Presence heartbeat failed: $error');
+      if (mounted && !_presenceWriteUnavailable) {
+        setState(() => _presenceWriteUnavailable = true);
+      }
+    }
+  }
+
+  Future<void> _clearMyPresence() async {
+    try {
+      await supabase.rpc('clear_my_presence');
+    } catch (error) {
+      debugPrint('Clearing presence failed: $error');
+    }
+  }
+
+  Future<void> _refreshPartnerPresence() async {
+    final coupleId = _coupleId;
+    final partnerId = _partnerProfile?['id']?.toString();
+    if (coupleId == null || partnerId == null) return;
+
+    try {
+      final row = await supabase
+          .from('couple_presence')
+          .select('last_seen_at')
+          .eq('couple_id', coupleId)
+          .eq('user_id', partnerId)
+          .maybeSingle();
+      final lastSeen = DateTime.tryParse(row?['last_seen_at']?.toString() ?? '')
+          ?.toLocal();
+      final age = lastSeen == null ? null : DateTime.now().difference(lastSeen);
+      final online =
+          age != null &&
+          age >= const Duration(seconds: 0) &&
+          age <= const Duration(seconds: 75);
+
+      if (mounted) {
+        setState(() {
+          _isPartnerOnline = online;
+          _partnerLastSeen = lastSeen;
+          _presenceReadUnavailable = false;
+        });
+      }
+    } catch (error) {
+      debugPrint('Loading partner presence failed: $error');
+      if (mounted) setState(() => _presenceReadUnavailable = true);
+    }
+  }
+
   void _markMessagesReadIfVisible() {
     if (widget.isActive && _appResumed) unawaited(_markMessagesRead());
   }
@@ -334,7 +460,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       debugPrint('Error marking chat messages as read: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('O‘qilganlikni saqlab bo‘lmadi: $e')),
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                uz: 'O‘qilganlikni saqlab bo‘lmadi: $e',
+                en: 'Could not save read receipt: $e',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -418,8 +552,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Xabar yuborilmadi: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                uz: 'Xabar yuborilmadi: $e',
+                en: 'Message could not be sent: $e',
+              ),
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _sendingMessage = false);
@@ -487,9 +630,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Media yuklashda xatolik: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                uz: 'Media yuklashda xatolik: $e',
+                en: 'Media upload failed: $e',
+              ),
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _uploadingMedia = false);
@@ -503,9 +654,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (context) {
+        final pad = context.responsivePadding;
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+            padding: EdgeInsets.symmetric(vertical: 20, horizontal: pad),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -592,17 +744,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Xabarni o‘chirish'),
-        content: const Text('Haqiqatan ham bu xabarni o‘chirmoqchimisiz?'),
+        title: Text(tr(context, uz: 'Xabarni o‘chirish', en: 'Delete message')),
+        content: Text(
+          tr(
+            context,
+            uz: 'Haqiqatan ham bu xabarni o‘chirmoqchimisiz?',
+            en: 'Are you sure you want to delete this message?',
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Bekor qilish'),
+            child: Text(tr(context, uz: 'Bekor qilish', en: 'Cancel')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('O‘chirish'),
+            child: Text(tr(context, uz: 'O‘chirish', en: 'Delete')),
           ),
         ],
       ),
@@ -614,9 +772,108 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Xabarni o‘chirishda xatolik: $e')),
+            SnackBar(
+              content: Text(
+                tr(
+                  context,
+                  uz: 'Xabarni o‘chirishda xatolik: $e',
+                  en: 'Could not delete message: $e',
+                ),
+              ),
+            ),
           );
         }
+      }
+    }
+  }
+
+  Future<void> _showMessageActions(
+    Map<String, dynamic> message,
+    bool isMe,
+  ) async {
+    final messageId = message['id']?.toString();
+    if (messageId == null) return;
+    final isImportant = message['is_important'] == true;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(
+                isImportant ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+              ),
+              title: Text(
+                isImportant
+                    ? tr(
+                        context,
+                        uz: 'Muhim belgini olib tashlash',
+                        en: 'Remove important mark',
+                      )
+                    : tr(
+                        context,
+                        uz: 'Muhim deb belgilash',
+                        en: 'Mark as important',
+                      ),
+              ),
+              onTap: () => Navigator.pop(context, 'important'),
+            ),
+            if (isMe)
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded),
+                title: Text(
+                  tr(context, uz: 'Xabarni o‘chirish', en: 'Delete message'),
+                ),
+                onTap: () => Navigator.pop(context, 'delete'),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    if (!mounted || action == null) return;
+    if (action == 'delete' && isMe) {
+      await _deleteMessage(messageId);
+      return;
+    }
+
+    try {
+      final updatedImportant = !isImportant;
+      final updated = await supabase.rpc(
+        'set_message_important',
+        params: {'p_message_id': messageId, 'p_is_important': updatedImportant},
+      );
+      if (updated != true) {
+        throw StateError('Xabar topilmadi yoki juftlik faol emas.');
+      }
+      if (mounted) {
+        setState(() {
+          final index = _messages.indexWhere(
+            (item) => item['id'].toString() == messageId,
+          );
+          if (index >= 0) {
+            _messages[index] = {
+              ..._messages[index],
+              'is_important': updatedImportant,
+            };
+          }
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                uz: 'Muhimlik holatini saqlab bo‘lmadi: $error',
+                en: 'Could not update importance: $error',
+              ),
+            ),
+          ),
+        );
       }
     }
   }
@@ -631,6 +888,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         );
       }
     });
+  }
+
+
+  double _messageBubbleMaxWidth(BuildContext context) {
+    final width = context.screenWidth;
+    switch (context.screenSize) {
+      case ScreenSize.mobile:
+        return width * 0.85;
+      case ScreenSize.tablet:
+        return width * 0.6;
+      case ScreenSize.desktop:
+        return width * 0.45;
+    }
   }
 
   @override
@@ -649,89 +919,111 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Scaffold(
       backgroundColor: lightBg,
       appBar: _buildChatAppBar(),
-      body: Column(
-        children: [
-          if (_tableMissingError != null)
-            Container(
-              margin: const EdgeInsets.all(12),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF3CD),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFFFEEBA)),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            if (_tableMissingError != null)
+              Padding(
+                padding: EdgeInsets.all(context.responsivePadding),
+                child: Container(
+                  padding: EdgeInsets.all(context.responsivePadding),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF3CD),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFFEEBA)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline, color: Color(0xFF856404)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _tableMissingError!,
+                          style: const TextStyle(
+                            color: Color(0xFF856404),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline, color: Color(0xFF856404)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      _tableMissingError!,
-                      style: const TextStyle(
-                        color: Color(0xFF856404),
-                        fontSize: 12,
+            Expanded(
+              child: _messages.isEmpty
+                  ? _buildEmptyState()
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final horizontalPad = context.responsivePadding;
+                        final contentWidth = constraints.maxWidth;
+                        final maxW = maxContentWidth(context);
+                        final sideInset = maxW == double.infinity
+                            ? 0.0
+                            : ((contentWidth - maxW) / 2)
+                                .clamp(0.0, double.infinity);
+                        return ListView.builder(
+                          controller: _scrollController,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: horizontalPad + sideInset,
+                            vertical: 12,
+                          ),
+                          itemCount: _messages.length,
+                          itemBuilder: (context, index) {
+                            final msg = _messages[index];
+                            final isMe =
+                                msg['sender_id'] == supabase.auth.currentUser?.id;
+                            final showDate =
+                                index == 0 ||
+                                !_isSameDay(
+                                  _messages[index - 1]['created_at'],
+                                  msg['created_at'],
+                                );
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (showDate) _buildDateSeparator(msg['created_at']),
+                                _buildMessageBubble(msg, isMe),
+                              ],
+                            );
+                          },
+                        );
+                      },
+                    ),
+            ),
+            if (_isPartnerTyping) _buildTypingIndicatorBar(),
+            if (_uploadingMedia)
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.responsivePadding,
+                  vertical: 8,
+                ),
+                color: Theme.of(context).colorScheme.surface,
+                child: const Row(
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: purple,
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          Expanded(
-            child: _messages.isEmpty
-                ? _buildEmptyState()
-                : ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
+                    SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        'Fayl yuklanmoqda...',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Colors.black54, fontSize: 13),
+                      ),
                     ),
-                    itemCount: _messages.length,
-                    itemBuilder: (context, index) {
-                      final msg = _messages[index];
-                      final isMe =
-                          msg['sender_id'] == supabase.auth.currentUser?.id;
-                      final showDate =
-                          index == 0 ||
-                          !_isSameDay(
-                            _messages[index - 1]['created_at'],
-                            msg['created_at'],
-                          );
-
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (showDate) _buildDateSeparator(msg['created_at']),
-                          _buildMessageBubble(msg, isMe),
-                        ],
-                      );
-                    },
-                  ),
-          ),
-          if (_isPartnerTyping) _buildTypingIndicatorBar(),
-          if (_uploadingMedia)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              color: Colors.white,
-              child: const Row(
-                children: [
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: purple,
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Text(
-                    'Fayl yuklanmoqda...',
-                    style: TextStyle(color: Colors.black54, fontSize: 13),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          _buildMessageInputField(),
-        ],
+            _buildMessageInputField(),
+          ],
+        ),
       ),
     );
   }
@@ -779,28 +1071,55 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
           ),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name,
-                style: TextStyle(
-                  color: darkText,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: darkText,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              Text(
-                _isPartnerTyping ? 'yozmoqda...' : 'birgalikdagi chat',
-                style: TextStyle(
-                  color: _isPartnerTyping ? purple : Colors.black45,
-                  fontSize: 12,
-                  fontStyle: _isPartnerTyping
-                      ? FontStyle.italic
-                      : FontStyle.normal,
+                Text(
+                  _isPartnerTyping
+                      ? tr(context, uz: 'yozmoqda...', en: 'typing...')
+                      : _presenceUnavailable
+                      ? tr(
+                          context,
+                          uz: 'online holat mavjud emas',
+                          en: 'presence unavailable',
+                        )
+                      : _isPartnerOnline
+                      ? tr(context, uz: 'online', en: 'online')
+                      : _partnerLastSeen == null
+                      ? tr(context, uz: 'offline', en: 'offline')
+                      : tr(
+                          context,
+                          uz: 'oxirgi faollik ${DateFormat('HH:mm').format(_partnerLastSeen!)}',
+                          en: 'last active at ${DateFormat('HH:mm').format(_partnerLastSeen!)}',
+                        ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _isPartnerTyping
+                        ? purple
+                        : _isPartnerOnline
+                        ? Colors.green
+                        : Colors.black45,
+                    fontSize: 12,
+                    fontStyle: _isPartnerTyping
+                        ? FontStyle.italic
+                        : FontStyle.normal,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -808,7 +1127,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         IconButton(
           icon: const Icon(Icons.refresh_rounded, color: purple),
           onPressed: _loadMessages,
-          tooltip: 'Yangilash',
+          tooltip: tr(context, uz: 'Yangilash', en: 'Refresh'),
         ),
       ],
     );
@@ -816,81 +1135,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Widget _buildEmptyState() {
     final name = _partnerProfile?['display_name'] ?? 'juftingiz';
+    final pad = context.responsivePadding;
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFB7A4F5), Color(0xFF8E79D6)],
-                ),
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: purple.withValues(alpha: 0.18),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.chat_bubble_outline_rounded,
-                size: 50,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'Birgalikdagi xabarlar',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: darkText,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '$name bilan suhbatingizni birinchi xabar orqali boshlang ✨',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface
-                    .withValues(alpha: 0.62),
-                fontSize: 14,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUnpairedPlaceholder() {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Theme.of(context).scaffoldBackgroundColor,
-            Theme.of(context).colorScheme.surface,
-          ],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        ),
-      ),
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.all(pad * 1.5),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxContentWidth(context)),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.all(pad),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [Color(0xFFB9A9F2), Color(0xFF8E79D8)],
+                    colors: [Color(0xFFB7A4F5), Color(0xFF8E79D6)],
                   ),
                   shape: BoxShape.circle,
                   boxShadow: [
@@ -902,23 +1160,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ],
                 ),
                 child: const Icon(
-                  Icons.lock_rounded,
-                  size: 60,
+                  Icons.chat_bubble_outline_rounded,
+                  size: 50,
                   color: Colors.white,
                 ),
               ),
-              const SizedBox(height: 24),
+              SizedBox(height: pad),
               Text(
-                'Maxsus shaxsiy chat',
+                tr(context, uz: 'Birgalikdagi xabarlar', en: 'Your shared chat'),
+                textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 24,
+                  fontSize: 20,
                   fontWeight: FontWeight.bold,
                   color: darkText,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Text(
-                'Chat faqat ulangan ikki foydalanuvchi o‘rtasida xavfsiz ishlaydi. Suhbatingizni boshlash uchun avval juftingizni ulang.',
+                tr(
+                  context,
+                  uz: '$name bilan suhbatingizni birinchi xabar orqali boshlang ✨',
+                  en: 'Start a conversation with $name by sending your first message ✨',
+                ),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurface
@@ -926,29 +1189,117 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   fontSize: 14,
                 ),
               ),
-              const SizedBox(height: 28),
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const PairingScreen()),
-                  ).then((_) => _initChat());
-                },
-                icon: const Icon(Icons.people_alt_rounded),
-                label: const Text('Juftingizni ulang'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: purple,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-              ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUnpairedPlaceholder() {
+    final pad = context.responsivePadding;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Theme.of(context).scaffoldBackgroundColor,
+            Theme.of(context).colorScheme.surface,
+          ],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+      ),
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(pad),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: context.isDesktop ? 520 : (context.isTablet ? 460 : 420),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: EdgeInsets.all(pad),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFB9A9F2), Color(0xFF8E79D8)],
+                      ),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: purple.withValues(alpha: 0.18),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.lock_rounded,
+                      size: 60,
+                      color: Colors.white,
+                    ),
+                  ),
+                  SizedBox(height: pad),
+                  Text(
+                    tr(context, uz: 'Maxsus shaxsiy chat', en: 'Private chat'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: context.isMobile ? 22 : 24,
+                      fontWeight: FontWeight.bold,
+                      color: darkText,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    tr(
+                      context,
+                      uz: 'Chat faqat ulangan ikki foydalanuvchi o‘rtasida xavfsiz ishlaydi. Suhbatingizni boshlash uchun avval juftingizni ulang.',
+                      en: 'Chat is available only to two connected users. Connect with your partner to start chatting.',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface
+                          .withValues(alpha: 0.62),
+                      fontSize: 14,
+                    ),
+                  ),
+                  SizedBox(height: pad),
+                  SizedBox(
+                    width: context.isMobile ? double.infinity : null,
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const PairingScreen()),
+                        ).then((_) => _initChat());
+                      },
+                      icon: const Icon(Icons.people_alt_rounded),
+                      label: Text(
+                        tr(
+                          context,
+                          uz: 'Juftingizni ulang',
+                          en: 'Connect with your partner',
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: purple,
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: pad,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1005,7 +1356,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final mediaPath = msg['media_url']?.toString();
     final mediaType = msg['media_type']?.toString() ?? 'text';
     final isRead = msg['is_read'] == true;
-    final messageId = msg['id'].toString();
 
     DateTime time;
     try {
@@ -1018,11 +1368,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
-        onLongPress: isMe ? () => _deleteMessage(messageId) : null,
+        onLongPress: () => _showMessageActions(msg, isMe),
         child: Container(
           margin: const EdgeInsets.only(bottom: 8),
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * 0.76,
+            maxWidth: _messageBubbleMaxWidth(context),
           ),
           decoration: BoxDecoration(
             gradient: isMe
@@ -1064,6 +1414,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ? CrossAxisAlignment.end
                 : CrossAxisAlignment.start,
             children: [
+              if (msg['is_important'] == true)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.push_pin_rounded,
+                        size: 13,
+                        color: isMe ? Colors.white : purple,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        tr(context, uz: 'Muhim', en: 'Important'),
+                        style: TextStyle(
+                          color: isMe ? Colors.white : purple,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               if (mediaPath != null && mediaType == 'image') ...[
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
@@ -1242,34 +1615,50 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _buildTypingIndicatorBar() {
     final name = _partnerProfile?['display_name'] ?? 'Juftingiz';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+      padding: EdgeInsets.symmetric(
+        horizontal: context.responsivePadding,
+        vertical: 6,
+      ),
       alignment: Alignment.centerLeft,
-      child: Row(
-        children: [
-          const SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2, color: purple),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            '$name yozmoqda...',
-            style: const TextStyle(
-              fontSize: 12,
-              color: purple,
-              fontStyle: FontStyle.italic,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxContentWidth(context)),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2, color: purple),
             ),
-          ),
-        ],
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                tr(context, uz: '$name yozmoqda...', en: '$name is typing...'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: purple,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildMessageInputField() {
+    final maxW = maxContentWidth(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+      padding: EdgeInsets.fromLTRB(
+        context.isMobile ? 8 : context.responsivePadding / 2,
+        8,
+        context.isMobile ? 8 : context.responsivePadding / 2,
+        8,
+      ),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.05),
@@ -1280,67 +1669,79 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
       child: SafeArea(
         top: false,
-        child: Row(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.attach_file_rounded, color: purple),
-              onPressed: _showMediaOptions,
-              tooltip: 'Fayl biriktirish',
+        minimum: const EdgeInsets.only(bottom: 8),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: maxW == double.infinity ? double.infinity : maxW,
             ),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.attach_file_rounded, color: purple),
+                  onPressed: _showMediaOptions,
+                  tooltip: tr(context, uz: 'Fayl biriktirish', en: 'Attach file'),
                 ),
-                child: TextField(
-                  controller: _textController,
-                  onChanged: _onTextChanged,
-                  maxLines: 4,
-                  minLines: 1,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    hintText: 'Xabar yozing...',
-                    hintStyle: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface
-                          .withValues(alpha: 0.45),
-                      fontSize: 14,
-                    ),
-                    border: InputBorder.none,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            GestureDetector(
-              onTap: _sendingMessage ? null : _sendMessage,
-              child: Container(
-                padding: const EdgeInsets.all(11),
-                decoration: const BoxDecoration(
-                  color: purple,
-                  shape: BoxShape.circle,
-                ),
-                child: _sendingMessage
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(
-                        Icons.send_rounded,
-                        color: Colors.white,
-                        size: 20,
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
                       ),
-              ),
+                    ),
+                    child: TextField(
+                      controller: _textController,
+                      onChanged: _onTextChanged,
+                      maxLines: 4,
+                      minLines: 1,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: InputDecoration(
+                        hintText: 'Xabar yozing...',
+                        hintStyle: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface
+                              .withValues(alpha: 0.45),
+                          fontSize: 14,
+                        ),
+                        border: InputBorder.none,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: GestureDetector(
+                    onTap: _sendingMessage ? null : _sendMessage,
+                    child: Container(
+                      padding: const EdgeInsets.all(11),
+                      decoration: const BoxDecoration(
+                        color: purple,
+                        shape: BoxShape.circle,
+                      ),
+                      child: _sendingMessage
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.send_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
