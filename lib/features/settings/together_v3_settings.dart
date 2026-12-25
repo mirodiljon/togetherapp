@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/app_version.dart';
 import '../../core/locale_controller.dart';
 import '../../core/localization.dart';
 import '../../core/theme/theme_controller.dart';
@@ -53,6 +54,16 @@ class SettingsV3Screen extends StatelessWidget {
                       context,
                       uz: 'Together. Faqat ikkingiz uchun.',
                       en: 'Together. Just for you two.',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    tr(
+                      context,
+                      uz: 'Versiya $appVersion',
+                      en: 'Version $appVersion',
                     ),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall,

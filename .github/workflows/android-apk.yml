@@ -89,6 +89,8 @@ jobs:
         run: |
           flutter build apk --release --split-per-abi \
             --target-platform android-arm,android-arm64 \
+            --build-number="$GITHUB_RUN_NUMBER" \
+            --dart-define=APP_VERSION="1.0.0 (test $GITHUB_RUN_NUMBER)" \
             --dart-define=PRODUCTION_SUPABASE_KEY="$SUPABASE_PUBLISHABLE_KEY"
           mkdir -p "$RUNNER_TEMP/apk"
           cd build/app/outputs/flutter-apk
