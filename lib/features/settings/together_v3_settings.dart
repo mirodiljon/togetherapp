@@ -227,6 +227,7 @@ class SettingsV3Screen extends StatelessWidget {
     AppFeature.dailyQuestion,
     AppFeature.importantDates,
     AppFeature.thinkingOfYou,
+    AppFeature.wishList,
     AppFeature.voiceMessages,
     AppFeature.closedNotifications,
     AppFeature.homeWidget,
@@ -493,97 +494,106 @@ class _FeatureItem extends StatelessWidget {
     );
   }
 
-  (IconData, String, String) _describe(BuildContext context) =>
-      switch (feature) {
-        AppFeature.dailyQuestion => (
-          Icons.question_answer_outlined,
-          tr(context, uz: 'Kun savoli', en: 'Question of the day'),
-          tr(
-            context,
-            uz:
-                'Har kuni bitta savol. Javoblar ikkovingiz ham yozgach '
-                'ochiladi.',
-            en:
-                'One question a day. The answers open once both of you have '
-                'written.',
-          ),
-        ),
-        AppFeature.importantDates => (
-          Icons.event_outlined,
-          tr(context, uz: 'Muhim sanalar', en: 'Our dates'),
-          tr(
-            context,
-            uz: 'Tug‘ilgan kun va yillikkacha necha kun qolganini ko‘rsatadi.',
-            en: 'Shows how many days are left to birthdays and anniversaries.',
-          ),
-        ),
-        AppFeature.thinkingOfYou => (
-          Icons.favorite_border_rounded,
-          tr(context, uz: 'Seni o‘yladim', en: 'Thinking of you'),
-          tr(
-            context,
-            uz:
-                'Bir bosishda juftingizning telefoni titraydi. '
-                'O‘chirsangiz, undan kelgani ham ko‘rinmaydi.',
-            en:
-                'One tap makes your partner’s phone vibrate. Switched off, '
-                'theirs don’t show here either.',
-          ),
-        ),
-        AppFeature.voiceMessages => (
-          Icons.mic_none_rounded,
-          tr(context, uz: 'Ovozli xabar', en: 'Voice messages'),
-          tr(
-            context,
-            uz:
-                'Suhbatda ovoz yozish tugmasi. O‘chirsangiz ham, sizga kelgan '
-                'ovozli xabarlarni eshitasiz.',
-            en:
-                'The microphone button in the chat. Voice messages you receive '
-                'still play when this is off.',
-          ),
-        ),
-        AppFeature.closedNotifications => (
-          Icons.notifications_active_outlined,
-          tr(
-            context,
-            uz: 'Ilova yopiq paytda bildirishnoma',
-            en: 'Notifications while the app is closed',
-          ),
-          tr(
-            context,
-            uz:
-                'Yangiliklarni telefon taxminan har 15 daqiqada tekshiradi, '
-                'uzoq tegilmasa kamroq. Muhim sanani bir kun oldin va o‘sha '
-                'kuni eslatadi.',
-            en:
-                'The phone looks for news about every 15 minutes, less often '
-                'when it lies untouched. It also reminds you of a date the day '
-                'before and on the day.',
-          ),
-        ),
-        AppFeature.homeWidget => (
-          Icons.widgets_outlined,
-          tr(context, uz: 'Bosh ekran vidjeti', en: 'Home screen widget'),
-          tr(
-            context,
-            uz: 'Necha kundan beri birga ekaningizni ko‘rsatadi.',
-            en: 'Shows how many days you have been together.',
-          ),
-        ),
-        AppFeature.homeWidgetPhoto => (
-          Icons.photo_outlined,
-          tr(context, uz: 'Vidjetda surat', en: 'Photo on the widget'),
-          tr(
-            context,
-            uz:
-                'Oxirgi xotirangiz surati. Uni telefonni qo‘liga olgan har kim '
-                'ko‘ra oladi.',
-            en: 'Your latest memory. Anyone who picks up the phone can see it.',
-          ),
-        ),
-        _ => (Icons.extension_outlined, feature.name, ''),
-      };
+  (IconData, String, String) _describe(
+    BuildContext context,
+  ) => switch (feature) {
+    AppFeature.dailyQuestion => (
+      Icons.question_answer_outlined,
+      tr(context, uz: 'Kun savoli', en: 'Question of the day'),
+      tr(
+        context,
+        uz:
+            'Har kuni bitta savol. Javoblar ikkovingiz ham yozgach '
+            'ochiladi.',
+        en:
+            'One question a day. The answers open once both of you have '
+            'written.',
+      ),
+    ),
+    AppFeature.importantDates => (
+      Icons.event_outlined,
+      tr(context, uz: 'Muhim sanalar', en: 'Our dates'),
+      tr(
+        context,
+        uz: 'Tug‘ilgan kun va yillikkacha necha kun qolganini ko‘rsatadi.',
+        en: 'Shows how many days are left to birthdays and anniversaries.',
+      ),
+    ),
+    AppFeature.thinkingOfYou => (
+      Icons.favorite_border_rounded,
+      tr(context, uz: 'Seni o‘yladim', en: 'Thinking of you'),
+      tr(
+        context,
+        uz:
+            'Bir bosishda juftingizning telefoni titraydi. '
+            'O‘chirsangiz, undan kelgani ham ko‘rinmaydi.',
+        en:
+            'One tap makes your partner’s phone vibrate. Switched off, '
+            'theirs don’t show here either.',
+      ),
+    ),
+    AppFeature.wishList => (
+      Icons.auto_awesome_outlined,
+      tr(context, uz: 'Orzular ro‘yxati', en: 'Wish list'),
+      tr(
+        context,
+        uz: 'Birga qilmoqchi bo‘lgan ishlaringiz. Bajarilganini belgilaysiz.',
+        en: 'What you want to do together. Tick what came true.',
+      ),
+    ),
+    AppFeature.voiceMessages => (
+      Icons.mic_none_rounded,
+      tr(context, uz: 'Ovozli xabar', en: 'Voice messages'),
+      tr(
+        context,
+        uz:
+            'Suhbatda ovoz yozish tugmasi. O‘chirsangiz ham, sizga kelgan '
+            'ovozli xabarlarni eshitasiz.',
+        en:
+            'The microphone button in the chat. Voice messages you receive '
+            'still play when this is off.',
+      ),
+    ),
+    AppFeature.closedNotifications => (
+      Icons.notifications_active_outlined,
+      tr(
+        context,
+        uz: 'Ilova yopiq paytda bildirishnoma',
+        en: 'Notifications while the app is closed',
+      ),
+      tr(
+        context,
+        uz:
+            'Yangiliklarni telefon taxminan har 15 daqiqada tekshiradi, '
+            'uzoq tegilmasa kamroq. Muhim sanani bir kun oldin va o‘sha '
+            'kuni eslatadi.',
+        en:
+            'The phone looks for news about every 15 minutes, less often '
+            'when it lies untouched. It also reminds you of a date the day '
+            'before and on the day.',
+      ),
+    ),
+    AppFeature.homeWidget => (
+      Icons.widgets_outlined,
+      tr(context, uz: 'Bosh ekran vidjeti', en: 'Home screen widget'),
+      tr(
+        context,
+        uz: 'Necha kundan beri birga ekaningizni ko‘rsatadi.',
+        en: 'Shows how many days you have been together.',
+      ),
+    ),
+    AppFeature.homeWidgetPhoto => (
+      Icons.photo_outlined,
+      tr(context, uz: 'Vidjetda surat', en: 'Photo on the widget'),
+      tr(
+        context,
+        uz:
+            'Oxirgi xotirangiz surati. Uni telefonni qo‘liga olgan har kim '
+            'ko‘ra oladi.',
+        en: 'Your latest memory. Anyone who picks up the phone can see it.',
+      ),
+    ),
+  };
 }
 
 class _ChoiceItem extends StatelessWidget {

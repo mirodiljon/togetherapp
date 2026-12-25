@@ -12,6 +12,8 @@
 | `migrations/20261226100200_important_dates.sql` | One new table for birthdays, anniversaries and other days. Both people of a pair can change it. |
 | `migrations/20261226100300_thinking_of_you.sql` | One function and one index. A tap reaches only the partner, at most once in half a minute and fifty times a day. |
 | `migrations/20261226100400_closed_app_notifications.sql` | One new table with the phones that want news while the app is closed. A phone asks with its own secret key and gets back only a count per kind, never a name or a text. |
+| `migrations/20261226100500_voice_messages.sql` | One new column with a voice message's length, and sound files allowed in the chat's private folder. |
+| `migrations/20261226100600_wish_list.sql` | One new table with the wish list. Both people of a pair can add, tick and delete. |
 | `functions/couple-storage-cleanup/` | Deletes a pair's files and then the pair, after both people agreed to end it. Not switched on yet, see below. |
 | `migrations_archive/` | Older files, kept for reading only. Never run them. |
 | `tests/local/` | Tests on a throw-away database. |

@@ -33,6 +33,7 @@ import '../settings/together_v3_settings.dart';
 import '../thinking/heart_moment.dart';
 import '../thinking/heart_watcher.dart';
 import '../thinking/thinking_button.dart';
+import '../wishes/wishes_screen.dart';
 import 'couple_extras.dart';
 import 'session_controller.dart';
 
@@ -402,8 +403,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         _openDailyQuestion();
       case AppNotificationKind.date:
         _openDates();
-      case AppNotificationKind.thinking:
       case AppNotificationKind.wish:
+        _openWishes();
+      case AppNotificationKind.thinking:
       case AppNotificationKind.other:
         _select(HomeTab.home);
     }
@@ -426,6 +428,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (dates == null) return;
     _notifications.markRead(AppNotificationKind.date);
     _push((_) => DatesScreen(controller: dates));
+  }
+
+  void _openWishes() {
+    final wishes = _extras.wishes;
+    if (wishes == null) return;
+    _notifications.markRead(AppNotificationKind.wish);
+    _push((_) => WishesScreen(controller: wishes));
   }
 
   String _partnerName(BuildContext context) =>
@@ -538,6 +547,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ),
           if (_extras.dates case final dates?)
             DatesCard(controller: dates, onOpen: _openDates),
+          if (_extras.wishes case final wishes?)
+            WishesCard(controller: wishes, onOpen: _openWishes),
         ],
       ),
       // The keys start a tab over when the pair changes, so it can't keep

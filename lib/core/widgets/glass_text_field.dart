@@ -27,6 +27,7 @@ class GlassTextField extends StatelessWidget {
     this.maxLength,
     this.enabled = true,
     this.readOnly = false,
+    this.autofocus = false,
     this.autofillHints,
     this.textCapitalization = TextCapitalization.none,
     this.autocorrect = true,
@@ -53,6 +54,7 @@ class GlassTextField extends StatelessWidget {
   final int? maxLength;
   final bool enabled;
   final bool readOnly;
+  final bool autofocus;
   final Iterable<String>? autofillHints;
   final TextCapitalization textCapitalization;
   final bool autocorrect;
@@ -92,6 +94,7 @@ class GlassTextField extends StatelessWidget {
       maxLength: maxLength,
       enabled: enabled,
       readOnly: readOnly,
+      autofocus: autofocus,
       autofillHints: autofillHints,
       textCapitalization: textCapitalization,
       autocorrect: autocorrect,

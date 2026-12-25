@@ -3,7 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/app_errors.dart';
 import '../../core/localization.dart';
-import '../../core/theme/together_colors.dart';
+import '../../core/widgets/card_row.dart';
 import '../../core/widgets/empty_state_widget.dart';
 import '../../core/widgets/glass_card.dart';
 import 'date_editor.dart';
@@ -70,7 +70,7 @@ class DatesCard extends StatelessWidget {
             onTap: onOpen,
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: nearest == null
-                ? _DateRow(
+                ? CardRow(
                     icon: Icons.event_rounded,
                     title: tr(context, uz: 'Muhim sanalar', en: 'Our dates'),
                     subtitle: tr(
@@ -80,7 +80,7 @@ class DatesCard extends StatelessWidget {
                     ),
                     trailing: const Icon(Icons.add_rounded),
                   )
-                : _DateRow(
+                : CardRow(
                     icon: dateIcon(nearest.kind),
                     title: nearest.title,
                     subtitle: _details(context, nearest, today),
@@ -118,54 +118,6 @@ class _Countdown extends StatelessWidget {
               : null,
         ),
       ),
-    );
-  }
-}
-
-class _DateRow extends StatelessWidget {
-  const _DateRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.trailing,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Widget trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        CircleAvatar(
-          radius: 21,
-          backgroundColor: TogetherColors.primary.withValues(alpha: 0.14),
-          child: Icon(icon, size: 22, color: theme.colorScheme.primary),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(subtitle, style: theme.textTheme.bodySmall),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        trailing,
-      ],
     );
   }
 }
@@ -272,7 +224,7 @@ class DatesScreen extends StatelessWidget {
           key: ValueKey(date.id),
           onTap: () => _edit(context, date),
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: _DateRow(
+          child: CardRow(
             icon: dateIcon(date.kind),
             title: date.title,
             subtitle: _details(context, date, today),

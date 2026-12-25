@@ -477,7 +477,7 @@ BEGIN
         (SELECT array_agg(tablename::TEXT ORDER BY tablename)
          FROM pg_publication_tables WHERE pubname = 'supabase_realtime')
             = ARRAY['app_notifications', 'couple_presence', 'important_dates', 'memories',
-                    'messages', 'shared_diary_entries', 'shared_locations'],
+                    'messages', 'shared_diary_entries', 'shared_locations', 'wishes'],
         'live updates are on for exactly these tables'
     );
 END;

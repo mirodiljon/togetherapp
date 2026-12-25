@@ -5,6 +5,7 @@ import '../../core/features.dart';
 import '../dates/important_date.dart';
 import '../daily_question/daily_question_controller.dart';
 import '../notifications/app_notifications_controller.dart';
+import '../wishes/wish.dart';
 
 /// The optional parts of one pair.
 ///
@@ -19,6 +20,7 @@ class CoupleExtras {
   String? _coupleId;
   DailyQuestionController? _daily;
   DatesController? _dates;
+  WishesController? _wishes;
   bool _thinking = false;
 
   /// Called when the dates have changed.
@@ -26,6 +28,7 @@ class CoupleExtras {
 
   DailyQuestionController? get daily => _daily;
   DatesController? get dates => _dates;
+  WishesController? get wishes => _wishes;
 
   /// Whether the "thinking of you" button is there.
   bool get canSendThinking => _thinking;
@@ -57,12 +60,23 @@ class CoupleExtras {
             ..addListener(() => onDates?.call())
             ..start(),
     );
+    _wishes = _keep(
+      _wishes,
+      wanted(AppFeature.wishList),
+      () => WishesController(
+        supabaseWishes(_client, coupleId: coupleId!, userId: userId!),
+      )..start(),
+    );
     _thinking = wanted(AppFeature.thinkingOfYou);
   }
 
   /// After the app comes back, or when the person pulls the page down.
   Future<void> reload() async {
-    await Future.wait([?_daily?.reload(), ?_dates?.reload()]);
+    await Future.wait([
+      ?_daily?.reload(),
+      ?_dates?.reload(),
+      ?_wishes?.reload(),
+    ]);
   }
 
   /// Something new arrived from the partner.
@@ -90,6 +104,8 @@ class CoupleExtras {
     _daily = null;
     _dates?.dispose();
     _dates = null;
+    _wishes?.dispose();
+    _wishes = null;
   }
 
   void dispose() => _close();
