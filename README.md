@@ -50,6 +50,8 @@ ko‘rinadi (`supabase/README.md`ga qarang):
 - Ilova yopiq paytdagi bildirishnoma: Android taxminan har 15 daqiqada bazadan
   faqat yangiliklar sonini so‘raydi, telefon uzoq tegilmasa kamroq. Xabar matni
   va ismlar bildirishnomada ko‘rinmaydi. Boshida o‘chiq turadi
+- Bosh ekran vidjeti: necha kundan beri birgasiz va oxirgi xotira surati.
+  Suratni alohida o‘chirsa bo‘ladi. Bunga bazaga yangi fayl kerak emas
 
 Bir zumda keladigan push bildirishnoma (FCM) hali yo‘q, u bepul Firebase
 loyihasini talab qiladi. Presence taxminiy:

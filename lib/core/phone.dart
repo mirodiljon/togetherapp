@@ -19,6 +19,38 @@ abstract final class Phone {
   /// the shown notifications away.
   static Future<String?> takeOpened() => _call('takeOpened');
 
+  /// Leaves the home screen widget its first day and words.
+  static Future<void> showWidget(Map<String, String> words) =>
+      _call('showWidget', words);
+
+  /// Null takes the picture off the widget.
+  static Future<void> showWidgetPhoto(
+    ({String name, int width, int height, Uint8List rgba})? photo,
+  ) => _call('showWidgetPhoto', {
+    'name': photo?.name,
+    'width': photo?.width,
+    'height': photo?.height,
+    'rgba': photo?.rgba,
+  });
+
+  /// Whether the widget is on the home screen, and which picture it has.
+  static Future<({bool isPlaced, String? photo})?> widgetState() async {
+    final state = await _call<Map<Object?, Object?>>('widgetState');
+    if (state == null) return null;
+    return (
+      isPlaced: state['placed'] == true,
+      photo: state['photo'] as String?,
+    );
+  }
+
+  /// Leaves nothing about the pair on the widget.
+  static Future<void> clearWidget() => _call('clearWidget');
+
+  /// Android asks the person whether to put the widget on the home screen.
+  /// False when this phone can't ask that.
+  static Future<bool> pinWidget() async =>
+      await _call<bool>('pinWidget') ?? false;
+
   static Future<T?> _call<T>(String method, [Object? arguments]) async {
     if (kIsWeb) return null;
     try {

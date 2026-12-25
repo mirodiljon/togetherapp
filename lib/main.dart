@@ -13,6 +13,7 @@ import 'core/supabase_config.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/home_widget/home_widget.dart';
 import 'features/location/location_sharing_service.dart';
 import 'features/notifications/closed_app_news.dart';
 import 'features/shell/home_shell.dart';
@@ -139,7 +140,10 @@ class _AuthGateState extends State<AuthGate> {
     // A token refresh once an hour is no reason to rebuild anything.
     if (!recovering && state.session?.user.id == _session?.user.id) return;
     // Also when the server ended the session: nobody is signed in to be told.
-    if (state.session == null) unawaited(ClosedAppNews.forgetPhone());
+    if (state.session == null) {
+      unawaited(ClosedAppNews.forgetPhone());
+      unawaited(HomeWidgetUpdater.forget());
+    }
     setState(() {
       _session = state.session;
       if (recovering) _choosingPassword = true;

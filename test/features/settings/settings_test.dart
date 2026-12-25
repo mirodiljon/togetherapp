@@ -147,6 +147,32 @@ void main() {
     expect(features.isActive(AppFeature.closedNotifications), isTrue);
   });
 
+  testWidgets('the photo on the widget has its own switch', (tester) async {
+    useSmallPhone(tester);
+    const phone = MethodChannel('together/phone');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(phone, (call) async => false);
+    addTearDown(() => messenger.setMockMethodCallHandler(phone, null));
+    await tester.pumpWidget(screen());
+
+    await tapText(tester, 'Vidjetni bosh ekranga qo‘yish');
+    // This phone can't ask the launcher, so the screen says how to do it.
+    expect(find.textContaining('Vidjetlarni oching'), findsOneWidget);
+
+    await features.setOn(AppFeature.homeWidgetPhoto, false);
+    expect(features.isActive(AppFeature.homeWidget), isTrue);
+    await features.setOn(AppFeature.homeWidget, false);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(screen());
+    await tester.scrollUntilVisible(
+      find.text('Bosh ekran vidjeti'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Vidjetda surat'), findsNothing);
+  });
+
   testWidgets('a part the server lacks says so and cannot be switched', (
     tester,
   ) async {

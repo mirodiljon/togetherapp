@@ -17,6 +17,7 @@ import '../dates/dates_screen.dart';
 import '../diary/diary_screen.dart';
 import '../chat/together_v3_chat.dart';
 import '../home/together_v3_home.dart';
+import '../home_widget/home_widget.dart';
 import '../memories/together_v3_memories.dart';
 import '../notifications/app_notifications_controller.dart';
 import '../notifications/closed_app_news.dart';
@@ -78,6 +79,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   late final ClosedAppNews _closedNews = ClosedAppNews(
     SupabaseClosedNewsApi(widget.client),
   );
+  late final HomeWidgetUpdater _homeWidget = HomeWidgetUpdater(
+    SupabaseHomeWidgetApi(widget.client),
+  );
   bool _isResumed = true;
 
   /// The notification the person tapped, until the pair is loaded.
@@ -112,9 +116,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // The words of a notification follow the app's language.
+    // What Android shows for the app follows the app's language.
     Localizations.localeOf(context);
-    _updateClosedNews();
+    _updatePhone();
   }
 
   @override
@@ -137,8 +141,36 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
     _extras.update(coupleId: _session.coupleId, userId: _session.userId);
     _hearts.check();
-    _updateClosedNews();
+    _updatePhone();
     _openTapped();
+  }
+
+  /// What Android shows while the app itself is not on the screen.
+  void _updatePhone() {
+    _updateClosedNews();
+    _updateHomeWidget();
+  }
+
+  void _updateHomeWidget() {
+    if (!mounted || _session.isLoading || _session.error != null) return;
+    final features = widget.features;
+    final coupleId = _session.coupleId;
+    if (coupleId == null || !features.isActive(AppFeature.homeWidget)) {
+      unawaited(_homeWidget.update(null));
+      return;
+    }
+    final since = _session.pairedSince;
+    if (since == null) return;
+    unawaited(
+      _homeWidget.update(
+        HomeWidgetPlan(
+          coupleId: coupleId,
+          since: since,
+          showPhoto: features.isActive(AppFeature.homeWidgetPhoto),
+          languageCode: Localizations.localeOf(context).languageCode,
+        ),
+      ),
+    );
   }
 
   /// Tells Android what to look for while the app is closed.
@@ -199,7 +231,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       for (final MapEntry(key: feature, value: kind) in _kindOf.entries)
         if (!widget.features.isActive(feature)) kind,
     });
-    _updateClosedNews();
+    _updatePhone();
   }
 
   @override
@@ -213,7 +245,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         unawaited(_notifications.reload());
         unawaited(_session.refresh());
         unawaited(_extras.reload());
-        _updateClosedNews();
+        _updatePhone();
         unawaited(_takeTapped());
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
@@ -221,6 +253,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         _presence.pause();
         // What arrives while the app is closed has not been seen.
         _notifications.setVisibleKind(null);
+        // The home screen is what the person sees next.
+        _updateHomeWidget();
       case AppLifecycleState.inactive:
       case AppLifecycleState.hidden:
         break;
@@ -337,6 +371,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // These need the session, so they come before the sign-out itself.
     await _stopLocation();
     await _closedNews.update(null);
+    await _homeWidget.update(null);
     _presence.pause();
     try {
       await widget.client.auth.signOut();

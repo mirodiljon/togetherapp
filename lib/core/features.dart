@@ -12,6 +12,10 @@ enum AppFeature {
   thinkingOfYou('thinking_of_you'),
   closedNotifications('closed_notifications', onByDefault: false),
   homeWidget(null),
+
+  /// The picture on that widget has a switch of its own: anyone who holds the
+  /// phone can see it.
+  homeWidgetPhoto(null),
   voiceMessages('voice_messages'),
   wishList('wish_list');
 

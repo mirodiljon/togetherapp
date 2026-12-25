@@ -70,12 +70,14 @@ BEGIN
     INSERT INTO public.notification_devices (user_id, key_hash, kinds, push_token)
     VALUES (v_user_id, public.notification_key_hash(v_key), v_kinds, v_push_token);
 
-    -- Phones that were replaced or wiped don't pile up.
+    -- Phones that were replaced or wiped don't pile up: this one and the four
+    -- that asked last stay.
     DELETE FROM public.notification_devices
     WHERE id IN (
-        SELECT id FROM public.notification_devices WHERE user_id = v_user_id
-        ORDER BY GREATEST(updated_at, last_checked_at) DESC, created_at DESC, id
-        OFFSET 5
+        SELECT id FROM public.notification_devices
+        WHERE user_id = v_user_id AND key_hash <> public.notification_key_hash(v_key)
+        ORDER BY GREATEST(updated_at, last_checked_at) DESC, id
+        OFFSET 4
     );
     RETURN v_key;
 END;

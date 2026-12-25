@@ -4,6 +4,7 @@ import '../../core/app_version.dart';
 import '../../core/features.dart';
 import '../../core/locale_controller.dart';
 import '../../core/localization.dart';
+import '../../core/phone.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/theme/together_colors.dart';
 import '../../core/theme/together_glass.dart';
@@ -166,6 +167,23 @@ class SettingsV3Screen extends StatelessWidget {
         [
           for (final feature in _switchable)
             _FeatureItem(features: features, feature: feature),
+          if (features.isActive(AppFeature.homeWidget)) ...[
+            _FeatureItem(
+              features: features,
+              feature: AppFeature.homeWidgetPhoto,
+            ),
+            if (isPaired)
+              _SettingsItem(
+                icon: Icons.add_to_home_screen_rounded,
+                title: tr(
+                  context,
+                  uz: 'Vidjetni bosh ekranga qo‘yish',
+                  en: 'Put the widget on the home screen',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _pinWidget(context),
+              ),
+          ],
         ],
       )..removeLast(),
       Padding(
@@ -186,11 +204,31 @@ class SettingsV3Screen extends StatelessWidget {
     ];
   }
 
+  Future<void> _pinWidget(BuildContext context) async {
+    if (await Phone.pinWidget() || !context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(
+            context,
+            uz:
+                'Bosh ekranning bo‘sh joyini bosib turing, Vidjetlarni oching '
+                'va Togetherni tanlang.',
+            en:
+                'Press and hold an empty spot on the home screen, open Widgets '
+                'and choose Together.',
+          ),
+        ),
+      ),
+    );
+  }
+
   static const _switchable = [
     AppFeature.dailyQuestion,
     AppFeature.importantDates,
     AppFeature.thinkingOfYou,
     AppFeature.closedNotifications,
+    AppFeature.homeWidget,
   ];
 
   List<Widget> _privacy(BuildContext context) {
@@ -508,6 +546,26 @@ class _FeatureItem extends StatelessWidget {
                 'The phone looks for news about every 15 minutes, less often '
                 'when it lies untouched. It also reminds you of a date the day '
                 'before and on the day.',
+          ),
+        ),
+        AppFeature.homeWidget => (
+          Icons.widgets_outlined,
+          tr(context, uz: 'Bosh ekran vidjeti', en: 'Home screen widget'),
+          tr(
+            context,
+            uz: 'Necha kundan beri birga ekaningizni ko‘rsatadi.',
+            en: 'Shows how many days you have been together.',
+          ),
+        ),
+        AppFeature.homeWidgetPhoto => (
+          Icons.photo_outlined,
+          tr(context, uz: 'Vidjetda surat', en: 'Photo on the widget'),
+          tr(
+            context,
+            uz:
+                'Oxirgi xotirangiz surati. Uni telefonni qo‘liga olgan har kim '
+                'ko‘ra oladi.',
+            en: 'Your latest memory. Anyone who picks up the phone can see it.',
           ),
         ),
         _ => (Icons.extension_outlined, feature.name, ''),

@@ -22,6 +22,26 @@ class PhoneChannel(private val activity: Activity, messenger: BinaryMessenger) {
                         result.success(ClosedAppNews.start(context, call.arguments as String))
                     "stopClosedAppNews" -> result.success(ClosedAppNews.stop(context))
                     "takeOpened" -> result.success(takeOpened())
+                    "showWidget" -> result.success(
+                        CoupleWidget.show(
+                            context,
+                            since = call.argument<String>("since")!!,
+                            day = call.argument<String>("day")!!,
+                            days = call.argument<String>("days")!!,
+                        ),
+                    )
+                    "showWidgetPhoto" -> result.success(
+                        CoupleWidget.showPhoto(
+                            context,
+                            name = call.argument<String>("name"),
+                            width = call.argument<Int>("width") ?: 0,
+                            height = call.argument<Int>("height") ?: 0,
+                            rgba = call.argument<ByteArray>("rgba"),
+                        ),
+                    )
+                    "widgetState" -> result.success(CoupleWidget.state(context))
+                    "clearWidget" -> result.success(CoupleWidget.clear(context))
+                    "pinWidget" -> result.success(CoupleWidget.pin(context))
                     else -> result.notImplemented()
                 }
             } catch (error: Exception) {
