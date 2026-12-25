@@ -140,23 +140,3 @@ abstract final class TogetherTheme {
     );
   }
 }
-
-class _DarkColors {
-  final Color background = TogetherColors.darkBackground;
-  final Color surface = TogetherColors.darkSurface;
-  final Color surfaceVariant = TogetherColors.darkSurfaceVariant;
-  final Color text = TogetherColors.darkText;
-  final Color textSecondary = TogetherColors.darkTextSecondary;
-  final Color border = TogetherColors.darkBorder;
-  final Color borderStrong = TogetherColors.darkBorderStrong;
-}
-
-class _LightColors {
-  final Color background = TogetherColors.lightBackground;
-  final Color surface = TogetherColors.lightSurface;
-  final Color surfaceVariant = TogetherColors.lightSurfaceVariant;
-  final Color text = TogetherColors.lightText;
-  final Color textSecondary = TogetherColors.lightTextSecondary;
-  final Color border = TogetherColors.lightBorder;
-  final Color borderStrong = TogetherColors.lightBorderStrong;
-}

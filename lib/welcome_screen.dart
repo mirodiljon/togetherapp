@@ -86,7 +86,6 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                   child: SlideTransition(
                     position: _slide,
                     child: GlassCard(
-                      blur: TogetherGlass.blurStrong,
                       opacity: isDark
                           ? TogetherGlass.opacityMedium
                           : TogetherGlass.opacityStrong,

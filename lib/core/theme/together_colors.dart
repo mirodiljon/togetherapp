@@ -62,6 +62,13 @@ abstract final class TogetherColors {
     end: Alignment.bottomRight,
   );
 
+  /// Darker than [primaryGradient]: white button labels need the contrast.
+  static const Gradient buttonGradient = LinearGradient(
+    colors: [Color(0xFF6F59BF), Color(0xFF8B78D6)],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
   static const Gradient accentGradient = LinearGradient(
     colors: [Color(0xFFD58AA8), Color(0xFFE2A9B7)],
     begin: Alignment.topLeft,

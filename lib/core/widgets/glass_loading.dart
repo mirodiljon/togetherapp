@@ -1,6 +1,5 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
+
 import '../theme/together_colors.dart';
 import '../theme/together_glass.dart';
 import '../theme/together_typography.dart';
@@ -45,9 +44,11 @@ class _GlassLoadingIndicatorState extends State<GlassLoadingIndicator>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final effectiveColor = widget.color ??
+    final effectiveColor =
+        widget.color ??
         (isDark ? TogetherColors.primary : TogetherColors.primary);
-    final effectiveBackgroundColor = widget.backgroundColor ??
+    final effectiveBackgroundColor =
+        widget.backgroundColor ??
         (isDark
             ? TogetherColors.darkBorder.withValues(alpha: 0.3)
             : TogetherColors.lightBorder.withValues(alpha: 0.3));
@@ -121,7 +122,8 @@ class _CircularProgressPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) {
-    return oldDelegate is _CircularProgressPainter && oldDelegate.progress != progress;
+    return oldDelegate is _CircularProgressPainter &&
+        oldDelegate.progress != progress;
   }
 }
 
@@ -131,39 +133,37 @@ class GlassLoadingOverlay extends StatelessWidget {
     this.message,
     this.subMessage,
     this.showBackground = true,
-    this.blur = TogetherGlass.blurLight,
     this.opacity = TogetherGlass.opacityStrong,
   });
 
   final String? message;
   final String? subMessage;
   final bool showBackground;
-  final double blur;
   final double opacity;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final foregroundColor = isDark ? TogetherColors.darkText : TogetherColors.lightText;
-    final textColorSecondary = isDark ? TogetherColors.darkTextSecondary : TogetherColors.lightTextSecondary;
+    final foregroundColor = isDark
+        ? TogetherColors.darkText
+        : TogetherColors.lightText;
+    final textColorSecondary = isDark
+        ? TogetherColors.darkTextSecondary
+        : TogetherColors.lightTextSecondary;
 
     return Stack(
       children: [
         if (showBackground)
           Positioned.fill(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-              child: Container(
-                color: isDark
-                    ? TogetherColors.darkBackground.withValues(alpha: opacity)
-                    : TogetherColors.lightBackground.withValues(alpha: opacity),
-              ),
+            child: Container(
+              color: isDark
+                  ? TogetherColors.darkBackground.withValues(alpha: opacity)
+                  : TogetherColors.lightBackground.withValues(alpha: opacity),
             ),
           ),
         Center(
           child: TogetherGlass.adaptive(
             context: context,
-            blur: TogetherGlass.blurStrong,
             opacity: TogetherGlass.opacityStrong,
             radius: TogetherGlass.radiusLarge,
             padding: const EdgeInsets.all(32),
@@ -230,10 +230,8 @@ class _GlassSkeletonLoaderState extends State<GlassSkeletonLoader>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: widget.duration,
-    )..repeat(reverse: true);
+    _controller = AnimationController(vsync: this, duration: widget.duration)
+      ..repeat(reverse: true);
   }
 
   @override
@@ -245,11 +243,13 @@ class _GlassSkeletonLoaderState extends State<GlassSkeletonLoader>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final baseColor = widget.baseColor ??
+    final baseColor =
+        widget.baseColor ??
         (isDark
             ? TogetherColors.darkBorder.withValues(alpha: 0.5)
             : TogetherColors.lightBorder.withValues(alpha: 0.5));
-    final highlightColor = widget.highlightColor ??
+    final highlightColor =
+        widget.highlightColor ??
         (isDark
             ? TogetherColors.darkBorder.withValues(alpha: 0.2)
             : TogetherColors.lightBorder.withValues(alpha: 0.2));
@@ -290,11 +290,13 @@ class GlassShimmer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final effectiveBaseColor = baseColor ??
+    final effectiveBaseColor =
+        baseColor ??
         (isDark
             ? TogetherColors.darkBorder.withValues(alpha: 0.5)
             : TogetherColors.lightBorder.withValues(alpha: 0.5));
-    final effectiveHighlightColor = highlightColor ??
+    final effectiveHighlightColor =
+        highlightColor ??
         (isDark
             ? TogetherColors.darkBorder.withValues(alpha: 0.2)
             : TogetherColors.lightBorder.withValues(alpha: 0.2));
@@ -332,10 +334,8 @@ class _ShimmerWidgetState extends State<_ShimmerWidget>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: widget.duration,
-    )..repeat();
+    _controller = AnimationController(vsync: this, duration: widget.duration)
+      ..repeat();
   }
 
   @override
@@ -361,4 +361,3 @@ class _ShimmerWidgetState extends State<_ShimmerWidget>
     );
   }
 }
-

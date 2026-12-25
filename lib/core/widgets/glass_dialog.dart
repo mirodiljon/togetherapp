@@ -27,8 +27,6 @@ class GlassDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final foregroundColor = isDark ? TogetherColors.darkText : TogetherColors.lightText;
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -136,7 +134,6 @@ class _GlassDialogContentState extends State<_GlassDialogContent>
           scale: _scaleAnimation,
           child: TogetherGlass.adaptive(
             context: context,
-            blur: TogetherGlass.blurStrong,
             opacity: TogetherGlass.opacityStrong,
             radius: TogetherGlass.radiusXLarge,
             borderColorLight: TogetherColors.lightBorder,
@@ -355,7 +352,6 @@ class _GlassBottomSheetContent extends StatelessWidget {
 
     return TogetherGlass.adaptive(
       context: context,
-      blur: TogetherGlass.blurStrong,
       opacity: TogetherGlass.opacityStrong,
       radius: TogetherGlass.radiusXLarge,
       borderColorLight: TogetherColors.lightBorder,

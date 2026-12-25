@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'dart:ui';
+
 import '../theme/together_colors.dart';
 import '../theme/together_glass.dart';
 import '../theme/together_motion.dart';
@@ -11,7 +11,6 @@ class GlassBottomNav extends StatelessWidget {
     required this.items,
     required this.currentIndex,
     required this.onTap,
-    this.backgroundBlur = TogetherGlass.blurStrong,
     this.backgroundOpacity = TogetherGlass.opacityStrong,
     this.borderColor,
     this.height = 80,
@@ -21,7 +20,6 @@ class GlassBottomNav extends StatelessWidget {
   final List<GlassBottomNavItem> items;
   final int currentIndex;
   final ValueChanged<int> onTap;
-  final double backgroundBlur;
   final double backgroundOpacity;
   final Color? borderColor;
   final double height;
@@ -30,7 +28,8 @@ class GlassBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final effectiveBorderColor = borderColor ??
+    final effectiveBorderColor =
+        borderColor ??
         (isDark ? TogetherColors.darkBorder : TogetherColors.lightBorder);
 
     return SafeArea(
@@ -39,40 +38,35 @@ class GlassBottomNav extends StatelessWidget {
         borderRadius: const BorderRadius.vertical(
           top: Radius.circular(TogetherGlass.radiusXLarge),
         ),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: backgroundBlur,
-            sigmaY: backgroundBlur,
+        child: Container(
+          height: height,
+          padding: padding,
+          decoration: BoxDecoration(
+            color: isDark
+                ? TogetherColors.darkSurface.withValues(
+                    alpha: backgroundOpacity,
+                  )
+                : TogetherColors.lightSurface.withValues(
+                    alpha: backgroundOpacity,
+                  ),
+            border: Border(
+              top: BorderSide(color: effectiveBorderColor, width: 1),
+            ),
+            boxShadow: isDark
+                ? TogetherGlass.shadowDarkMedium
+                : TogetherGlass.shadowMedium,
           ),
-          child: Container(
-            height: height,
-            padding: padding,
-            decoration: BoxDecoration(
-              color: isDark
-                  ? TogetherColors.darkSurface.withValues(alpha: backgroundOpacity)
-                  : TogetherColors.lightSurface.withValues(alpha: backgroundOpacity),
-              border: Border(
-                top: BorderSide(
-                  color: effectiveBorderColor,
-                  width: 1,
-                ),
-              ),
-              boxShadow: isDark
-                  ? TogetherGlass.shadowDarkMedium
-                  : TogetherGlass.shadowMedium,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: List.generate(items.length, (index) {
-                final item = items[index];
-                final isSelected = index == currentIndex;
-                return _GlassBottomNavItem(
-                  item: item,
-                  isSelected: isSelected,
-                  onTap: () => onTap(index),
-                );
-              }),
-            ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: List.generate(items.length, (index) {
+              final item = items[index];
+              final isSelected = index == currentIndex;
+              return _GlassBottomNavItem(
+                item: item,
+                isSelected: isSelected,
+                onTap: () => onTap(index),
+              );
+            }),
           ),
         ),
       ),
@@ -159,8 +153,9 @@ class _GlassBottomNavItemState extends State<_GlassBottomNavItem>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? TogetherColors.darkText : TogetherColors.lightText;
-    final textColorSecondary = isDark ? TogetherColors.darkTextSecondary : TogetherColors.lightTextSecondary;
+    final textColorSecondary = isDark
+        ? TogetherColors.darkTextSecondary
+        : TogetherColors.lightTextSecondary;
 
     return Expanded(
       child: Semantics(
@@ -174,7 +169,9 @@ class _GlassBottomNavItemState extends State<_GlassBottomNavItem>
             animation: Listenable.merge([_scaleAnimation, _indicatorAnimation]),
             builder: (context, _) {
               final scale = widget.isSelected ? _scaleAnimation.value : 1.0;
-              final indicatorOpacity = widget.isSelected ? _indicatorAnimation.value : 0.0;
+              final indicatorOpacity = widget.isSelected
+                  ? _indicatorAnimation.value
+                  : 0.0;
 
               return Transform.scale(
                 scale: scale,
@@ -188,29 +185,42 @@ class _GlassBottomNavItemState extends State<_GlassBottomNavItem>
                       children: [
                         AnimatedSwitcher(
                           duration: TogetherMotion.fastMedium,
-                          transitionBuilder: (child, animation) => ScaleTransition(
-                            scale: animation,
-                            child: FadeTransition(opacity: animation, child: child),
-                          ),
+                          transitionBuilder: (child, animation) =>
+                              ScaleTransition(
+                                scale: animation,
+                                child: FadeTransition(
+                                  opacity: animation,
+                                  child: child,
+                                ),
+                              ),
                           child: widget.isSelected
                               ? widget.item.activeIcon
                               : widget.item.icon,
                         ),
-                        if (widget.item.showBadge && (widget.item.badgeCount ?? 0) > 0)
+                        if (widget.item.showBadge &&
+                            (widget.item.badgeCount ?? 0) > 0)
                           Positioned(
                             top: -4,
                             right: -4,
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
                               decoration: BoxDecoration(
                                 color: TogetherColors.error,
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: isDark ? TogetherColors.darkBackground : TogetherColors.lightBackground,
+                                  color: isDark
+                                      ? TogetherColors.darkBackground
+                                      : TogetherColors.lightBackground,
                                   width: 2,
                                 ),
                               ),
-                              constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                              constraints: const BoxConstraints(
+                                minWidth: 18,
+                                minHeight: 18,
+                              ),
                               child: Center(
                                 child: Text(
                                   widget.item.badgeCount! > 99
@@ -234,7 +244,9 @@ class _GlassBottomNavItemState extends State<_GlassBottomNavItem>
                         color: widget.isSelected
                             ? TogetherColors.primary
                             : textColorSecondary,
-                        fontWeight: widget.isSelected ? FontWeight.w600 : FontWeight.w500,
+                        fontWeight: widget.isSelected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -246,7 +258,9 @@ class _GlassBottomNavItemState extends State<_GlassBottomNavItem>
                       height: 3,
                       width: indicatorOpacity > 0 ? 24 : 0,
                       decoration: BoxDecoration(
-                        color: TogetherColors.primary.withValues(alpha: indicatorOpacity),
+                        color: TogetherColors.primary.withValues(
+                          alpha: indicatorOpacity,
+                        ),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),

@@ -404,7 +404,6 @@ class _IconGlassButton extends StatelessWidget {
         onTap: onTap,
         radius: TogetherGlass.radiusSmall,
         padding: const EdgeInsets.all(10),
-        blur: TogetherGlass.blurSubtle,
         child: child,
       ),
     );
@@ -658,7 +657,6 @@ class ErrorStateWidget extends StatelessWidget {
 
     return TogetherGlass.adaptive(
       context: context,
-      blur: TogetherGlass.blurLight,
       opacity: TogetherGlass.opacityMedium,
       radius: TogetherGlass.radiusXLarge,
       padding: const EdgeInsets.all(24),

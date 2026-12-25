@@ -184,7 +184,11 @@ class _AvatarWithRing extends StatelessWidget {
   Widget build(BuildContext context) {
     return CustomPaint(
       painter: _GradientRingPainter(
-        gradientColors: const [TogetherColors.primary, TogetherColors.accent],
+        gradientColors: const [
+          TogetherColors.primary,
+          TogetherColors.accent,
+          TogetherColors.primary,
+        ],
         borderWidth: borderWidth,
         radius: radius,
       ),
@@ -238,9 +242,9 @@ class _GradientRingPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) {
     return oldDelegate is _GradientRingPainter &&
-        oldDelegate.gradientColors != gradientColors &&
-        oldDelegate.borderWidth != borderWidth &&
-        oldDelegate.radius != radius;
+        (oldDelegate.gradientColors != gradientColors ||
+            oldDelegate.borderWidth != borderWidth ||
+            oldDelegate.radius != radius);
   }
 }
 
@@ -701,7 +705,6 @@ class _AccountItem extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 8),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       radius: TogetherGlass.radiusSmall,
-      blur: TogetherGlass.blurSubtle,
       opacity: TogetherGlass.opacityLight,
       child: Row(
         children: [
@@ -861,7 +864,6 @@ class _ConfirmationDialog extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       content: TogetherGlass.adaptive(
         context: context,
-        blur: TogetherGlass.blurStrong,
         opacity: TogetherGlass.opacityStrong,
         radius: TogetherGlass.radiusLarge,
         padding: const EdgeInsets.all(24),
@@ -1135,7 +1137,6 @@ class ProfileErrorState extends StatelessWidget {
           padding: const EdgeInsets.all(24),
           child: TogetherGlass.adaptive(
             context: context,
-            blur: TogetherGlass.blurLight,
             opacity: TogetherGlass.opacityMedium,
             radius: TogetherGlass.radiusXLarge,
             padding: const EdgeInsets.all(32),

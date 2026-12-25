@@ -1188,7 +1188,6 @@ class _ConfirmationDialog extends StatelessWidget {
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: TogetherGlass.adaptive(
         context: context,
-        blur: TogetherGlass.blurStrong,
         opacity: TogetherGlass.opacityStrong,
         radius: TogetherGlass.radiusLarge,
         padding: const EdgeInsets.all(24),
@@ -1283,7 +1282,6 @@ class _InfoDialog extends StatelessWidget {
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: TogetherGlass.adaptive(
         context: context,
-        blur: TogetherGlass.blurStrong,
         opacity: TogetherGlass.opacityStrong,
         radius: TogetherGlass.radiusLarge,
         padding: const EdgeInsets.all(24),

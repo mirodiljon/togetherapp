@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../theme/together_colors.dart';
 import '../theme/together_glass.dart';
 import '../theme/together_motion.dart';
@@ -34,12 +35,9 @@ class GlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final disabled = isDisabled || isLoading || onPressed == null;
-    final effectivePadding = padding ??
-        _getDefaultPadding(size);
-    final effectiveRadius = borderRadius ??
-        _getDefaultRadius(size);
+    final effectivePadding = padding ?? _getDefaultPadding(size);
+    final effectiveRadius = borderRadius ?? _getDefaultRadius(size);
 
     Widget buttonChild = _buildChild(context, disabled);
     buttonChild = AnimatedSwitcher(
@@ -208,7 +206,7 @@ class _PrimaryGlassButton extends StatelessWidget {
       onPressed: onPressed,
       padding: padding,
       radius: radius,
-      gradient: TogetherColors.primaryGradient,
+      gradient: TogetherColors.buttonGradient,
       foregroundColor: Colors.white,
       child: child,
     );
@@ -230,15 +228,12 @@ class _SecondaryGlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return TogetherGlass.adaptive(
       context: context,
-      blur: TogetherGlass.blurLight,
       opacity: TogetherGlass.opacityMedium,
       radius: radius,
       borderColorLight: TogetherColors.lightBorderStrong,
       borderColorDark: TogetherColors.darkBorderStrong,
-      padding: padding,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -280,10 +275,8 @@ class _TertiaryGlassButton extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return TogetherGlass.adaptive(
       context: context,
-      blur: TogetherGlass.blurSubtle,
       opacity: TogetherGlass.opacityLight,
       radius: radius,
-      padding: padding,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -295,7 +288,9 @@ class _TertiaryGlassButton extends StatelessWidget {
             padding: padding,
             child: DefaultTextStyle.merge(
               style: TogetherTypography.labelLarge.copyWith(
-                color: isDark ? TogetherColors.darkText : TogetherColors.lightText,
+                color: isDark
+                    ? TogetherColors.darkText
+                    : TogetherColors.lightText,
                 fontWeight: FontWeight.w500,
               ),
               child: child,
@@ -322,7 +317,6 @@ class _GhostGlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -361,7 +355,7 @@ class _DestructiveGlassButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const gradient = LinearGradient(
-      colors: [Color(0xFFEF4444), Color(0xFFF87171)],
+      colors: [Color(0xFFC93F48), Color(0xFFDB5A63)],
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     );
@@ -411,13 +405,13 @@ class _GlassButtonBaseState extends State<_GlassButtonBase>
       lowerBound: 0.0,
       upperBound: 1.0,
     );
-    _scaleAnimation = Tween<double>(
-      begin: 1.0,
-      end: TogetherMotion.pressScale,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: TogetherMotion.emphasized,
-    ));
+    _scaleAnimation = Tween<double>(begin: 1.0, end: TogetherMotion.pressScale)
+        .animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: TogetherMotion.emphasized,
+          ),
+        );
   }
 
   @override
@@ -443,35 +437,37 @@ class _GlassButtonBaseState extends State<_GlassButtonBase>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: _handleTapDown,
-      onTapUp: _handleTapUp,
-      onTapCancel: _handleTapCancel,
-      child: AnimatedBuilder(
-        animation: _scaleAnimation,
-        builder: (context, child) => Transform.scale(
-          scale: _scaleAnimation.value,
-          child: child,
-        ),
-        child: Container(
-          padding: widget.padding,
-          decoration: BoxDecoration(
-            gradient: widget.gradient,
-            borderRadius: BorderRadius.circular(widget.radius),
-            boxShadow: [
-              BoxShadow(
-                color: widget.gradient.colors.first.withValues(alpha: 0.3),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: DefaultTextStyle.merge(
-            style: TogetherTypography.labelLarge.copyWith(
-              color: widget.foregroundColor,
-              fontWeight: FontWeight.w600,
+    return Semantics(
+      button: true,
+      enabled: widget.onPressed != null,
+      child: GestureDetector(
+        onTapDown: _handleTapDown,
+        onTapUp: _handleTapUp,
+        onTapCancel: _handleTapCancel,
+        child: AnimatedBuilder(
+          animation: _scaleAnimation,
+          builder: (context, child) =>
+              Transform.scale(scale: _scaleAnimation.value, child: child),
+          child: Container(
+            padding: widget.padding,
+            decoration: BoxDecoration(
+              gradient: widget.gradient,
+              borderRadius: BorderRadius.circular(widget.radius),
+              boxShadow: [
+                BoxShadow(
+                  color: widget.gradient.colors.first.withValues(alpha: 0.3),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-            child: widget.child,
+            child: DefaultTextStyle.merge(
+              style: TogetherTypography.labelLarge.copyWith(
+                color: widget.foregroundColor,
+                fontWeight: FontWeight.w600,
+              ),
+              child: widget.child,
+            ),
           ),
         ),
       ),
@@ -480,7 +476,9 @@ class _GlassButtonBaseState extends State<_GlassButtonBase>
 }
 
 enum GlassButtonVariant { primary, secondary, tertiary, ghost, destructive }
+
 enum GlassButtonSize { small, medium, large }
+
 enum IconAlignment { start, end }
 
 class GlassIconButton extends StatelessWidget {
@@ -509,7 +507,6 @@ class GlassIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final disabled = isDisabled || isLoading || onPressed == null;
     final effectivePadding = padding ?? _getDefaultPadding(size);
     final effectiveRadius = _getDefaultRadius(size);
@@ -633,12 +630,12 @@ class GlassIconButton extends StatelessWidget {
 
     return TogetherGlass.adaptive(
       context: context,
-      blur: TogetherGlass.blurLight,
-      opacity: disabled ? TogetherGlass.opacityLight : TogetherGlass.opacityMedium,
+      opacity: disabled
+          ? TogetherGlass.opacityLight
+          : TogetherGlass.opacityMedium,
       radius: radius,
       borderColorLight: TogetherColors.lightBorder,
       borderColorDark: TogetherColors.darkBorder,
-      padding: padding,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -646,7 +643,9 @@ class GlassIconButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(radius),
           splashColor: TogetherColors.primary.withValues(alpha: 0.12),
           highlightColor: TogetherColors.primary.withValues(alpha: 0.08),
-          child: child,
+          // The padding sits inside the InkWell so the whole button, not only
+          // the icon, reacts to a tap.
+          child: Padding(padding: padding, child: child),
         ),
       ),
     );
@@ -654,8 +653,5 @@ class GlassIconButton extends StatelessWidget {
 }
 
 enum GlassIconButtonVariant { standard, primary, destructive }
+
 enum GlassIconButtonSize { small, medium, large }
-
-
-
-

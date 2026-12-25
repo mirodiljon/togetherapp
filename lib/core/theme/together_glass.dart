@@ -1,13 +1,8 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
+
 import 'together_colors.dart';
 
 abstract final class TogetherGlass {
-  // Glass blur strengths
-  static const double blurLight = 20.0;
-  static const double blurStrong = 30.0;
-  static const double blurSubtle = 10.0;
-
   // Glass opacity
   static const double opacityLight = 0.7;
   static const double opacityMedium = 0.85;
@@ -21,127 +16,37 @@ abstract final class TogetherGlass {
 
   // Elevation shadows
   static const List<BoxShadow> shadowSubtle = [
-    BoxShadow(
-      color: Color(0x0A000000),
-      blurRadius: 8,
-      offset: Offset(0, 2),
-    ),
+    BoxShadow(color: Color(0x0A000000), blurRadius: 8, offset: Offset(0, 2)),
   ];
 
   static const List<BoxShadow> shadowMedium = [
-    BoxShadow(
-      color: Color(0x14000000),
-      blurRadius: 16,
-      offset: Offset(0, 4),
-    ),
-    BoxShadow(
-      color: Color(0x0A000000),
-      blurRadius: 4,
-      offset: Offset(0, 1),
-    ),
+    BoxShadow(color: Color(0x14000000), blurRadius: 16, offset: Offset(0, 4)),
+    BoxShadow(color: Color(0x0A000000), blurRadius: 4, offset: Offset(0, 1)),
   ];
 
   static const List<BoxShadow> shadowStrong = [
-    BoxShadow(
-      color: Color(0x1A000000),
-      blurRadius: 24,
-      offset: Offset(0, 8),
-    ),
-    BoxShadow(
-      color: Color(0x0F000000),
-      blurRadius: 8,
-      offset: Offset(0, 2),
-    ),
+    BoxShadow(color: Color(0x1A000000), blurRadius: 24, offset: Offset(0, 8)),
+    BoxShadow(color: Color(0x0F000000), blurRadius: 8, offset: Offset(0, 2)),
   ];
 
   static const List<BoxShadow> shadowDarkSubtle = [
-    BoxShadow(
-      color: Color(0x33000000),
-      blurRadius: 8,
-      offset: Offset(0, 2),
-    ),
+    BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 2)),
   ];
 
   static const List<BoxShadow> shadowDarkMedium = [
-    BoxShadow(
-      color: Color(0x4D000000),
-      blurRadius: 16,
-      offset: Offset(0, 4),
-    ),
-    BoxShadow(
-      color: Color(0x33000000),
-      blurRadius: 4,
-      offset: Offset(0, 1),
-    ),
+    BoxShadow(color: Color(0x4D000000), blurRadius: 16, offset: Offset(0, 4)),
+    BoxShadow(color: Color(0x33000000), blurRadius: 4, offset: Offset(0, 1)),
   ];
 
-  // Glass container builder for light mode
-  static Widget glassLight({
-    required Widget child,
-    double blur = blurLight,
-    double opacity = opacityMedium,
-    double radius = radiusMedium,
-    List<BoxShadow>? shadows,
-    Color? borderColor,
-    EdgeInsetsGeometry? padding,
-  }) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: TogetherColors.glassLight.withValues(alpha: opacity),
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(
-              color: borderColor ?? TogetherColors.glassBorderLight,
-              width: 1,
-            ),
-            boxShadow: shadows ?? shadowMedium,
-          ),
-          child: child,
-        ),
-      ),
-    );
-  }
-
-  // Glass container builder for dark mode
-  static Widget glassDark({
-    required Widget child,
-    double blur = blurLight,
-    double opacity = opacityMedium,
-    double radius = radiusMedium,
-    List<BoxShadow>? shadows,
-    Color? borderColor,
-    EdgeInsetsGeometry? padding,
-  }) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: TogetherColors.glassDark.withValues(alpha: opacity),
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(
-              color: borderColor ?? TogetherColors.glassBorderDark,
-              width: 1,
-            ),
-            boxShadow: shadows ?? shadowDarkMedium,
-          ),
-          child: child,
-        ),
-      ),
-    );
-  }
-
-  // Responsive glass that adapts to theme
+  /// The card surface used across the app.
+  ///
+  /// It is a plain translucent container on purpose. A `BackdropFilter` blur
+  /// behind every card and chat bubble makes scrolling stutter on phones with
+  /// a weak GPU, and the lavender background is smooth enough that a blur is
+  /// not visible behind it anyway.
   static Widget adaptive({
     required BuildContext context,
     required Widget child,
-    double blur = blurLight,
     double opacity = opacityMedium,
     double radius = radiusMedium,
     List<BoxShadow>? shadowsLight,
@@ -151,51 +56,35 @@ abstract final class TogetherGlass {
     EdgeInsetsGeometry? padding,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return isDark
-        ? glassDark(
-            child: child,
-            blur: blur,
-            opacity: opacity,
-            radius: radius,
-            shadows: shadowsDark,
-            borderColor: borderColorDark,
-            padding: padding,
-          )
-        : glassLight(
-            child: child,
-            blur: blur,
-            opacity: opacity,
-            radius: radius,
-            shadows: shadowsLight,
-            borderColor: borderColorLight,
-            padding: padding,
-          );
-  }
-
-  // Low-performance fallback (no blur)
-  static Widget glassFallback({
-    required BuildContext context,
-    required Widget child,
-    double opacity = opacityStrong,
-    double radius = radiusMedium,
-    Color? borderColor,
-    EdgeInsetsGeometry? padding,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: padding,
+    final borderRadius = BorderRadius.circular(radius);
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: isDark
-            ? TogetherColors.darkSurface.withValues(alpha: opacity)
-            : TogetherColors.lightSurface.withValues(alpha: opacity),
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(
-          color: borderColor ?? (isDark ? TogetherColors.darkBorder : TogetherColors.lightBorder),
-          width: 1,
-        ),
+        borderRadius: borderRadius,
+        boxShadow: isDark
+            ? shadowsDark ?? shadowDarkSubtle
+            : shadowsLight ?? shadowSubtle,
       ),
-      child: child,
+      child: Container(
+        padding: padding,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(
+            (isDark ? TogetherColors.glassDark : TogetherColors.glassLight)
+                .withValues(alpha: opacity),
+            isDark
+                ? TogetherColors.darkBackground
+                : TogetherColors.lightBackground,
+          ),
+          borderRadius: borderRadius,
+          border: Border.all(
+            color: isDark
+                ? borderColorDark ?? TogetherColors.darkBorder
+                : borderColorLight ?? TogetherColors.lightBorder,
+          ),
+        ),
+        // Ink effects (list tiles, buttons) need a Material below the colour.
+        child: Material(type: MaterialType.transparency, child: child),
+      ),
     );
   }
 }
-

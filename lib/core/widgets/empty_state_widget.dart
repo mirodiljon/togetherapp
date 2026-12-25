@@ -75,7 +75,6 @@ class EmptyStateWidget extends StatelessWidget {
               height: 48,
               child: TogetherGlass.adaptive(
                 context: context,
-                blur: TogetherGlass.blurLight,
                 opacity: TogetherGlass.opacityMedium,
                 radius: TogetherGlass.radiusMedium,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -107,7 +106,6 @@ class EmptyStateWidget extends StatelessWidget {
     if (showGlass) {
       return TogetherGlass.adaptive(
         context: context,
-        blur: TogetherGlass.blurLight,
         opacity: TogetherGlass.opacityMedium,
         radius: TogetherGlass.radiusXLarge,
         padding: const EdgeInsets.all(24),

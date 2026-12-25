@@ -10,7 +10,6 @@ class GlassCard extends StatelessWidget {
     required this.child,
     this.padding,
     this.margin,
-    this.blur = TogetherGlass.blurLight,
     this.opacity = TogetherGlass.opacityMedium,
     this.radius = TogetherGlass.radiusMedium,
     this.shadowsLight,
@@ -25,7 +24,6 @@ class GlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
-  final double blur;
   final double opacity;
   final double radius;
   final List<BoxShadow>? shadowsLight;
@@ -40,7 +38,6 @@ class GlassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final content = TogetherGlass.adaptive(
       context: context,
-      blur: blur,
       opacity: opacity,
       radius: radius,
       shadowsLight: shadowsLight,
@@ -156,7 +153,6 @@ class GlassCardSection extends StatelessWidget {
     required this.children,
     this.padding,
     this.spacing = 12,
-    this.blur = TogetherGlass.blurLight,
     this.opacity = TogetherGlass.opacityMedium,
     this.radius = TogetherGlass.radiusMedium,
   });
@@ -164,7 +160,6 @@ class GlassCardSection extends StatelessWidget {
   final List<Widget> children;
   final EdgeInsetsGeometry? padding;
   final double spacing;
-  final double blur;
   final double opacity;
   final double radius;
 
@@ -172,7 +167,6 @@ class GlassCardSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return TogetherGlass.adaptive(
       context: context,
-      blur: blur,
       opacity: opacity,
       radius: radius,
       padding: padding,
@@ -196,7 +190,6 @@ class GlassCardWithHeader extends StatelessWidget {
     this.action,
     this.padding = const EdgeInsets.all(16),
     this.spacing = 12,
-    this.blur = TogetherGlass.blurLight,
     this.opacity = TogetherGlass.opacityMedium,
     this.radius = TogetherGlass.radiusMedium,
   });
@@ -207,7 +200,6 @@ class GlassCardWithHeader extends StatelessWidget {
   final Widget? action;
   final EdgeInsetsGeometry padding;
   final double spacing;
-  final double blur;
   final double opacity;
   final double radius;
 
@@ -219,7 +211,6 @@ class GlassCardWithHeader extends StatelessWidget {
 
     return TogetherGlass.adaptive(
       context: context,
-      blur: blur,
       opacity: opacity,
       radius: radius,
       padding: padding,

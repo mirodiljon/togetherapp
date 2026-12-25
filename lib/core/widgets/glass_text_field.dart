@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+
 import '../theme/together_colors.dart';
 import '../theme/together_glass.dart';
 import '../theme/together_typography.dart';
 
-class GlassTextField extends StatefulWidget {
+class GlassTextField extends StatelessWidget {
   const GlassTextField({
     super.key,
     this.controller,
@@ -56,184 +57,77 @@ class GlassTextField extends StatefulWidget {
   final bool enableSuggestions;
 
   @override
-  State<GlassTextField> createState() => _GlassTextFieldState();
-}
-
-class _GlassTextFieldState extends State<GlassTextField>
-    with SingleTickerProviderStateMixin {
-  late final FocusNode _internalFocusNode;
-  late final AnimationController _controller;
-  late final Animation<double> _borderAnimation;
-  late final Animation<double> _glowAnimation;
-  FocusNode get _effectiveFocusNode => widget.focusNode ?? _internalFocusNode;
-  bool _hasFocus = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _internalFocusNode = FocusNode();
-    _internalFocusNode.addListener(_handleFocusChange);
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 200),
-    );
-    _borderAnimation = Tween<double>(begin: 1.0, end: 2.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
-    );
-    _glowAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
-    );
-  }
-
-  @override
-  void dispose() {
-    _internalFocusNode.removeListener(_handleFocusChange);
-    _internalFocusNode.dispose();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _handleFocusChange() {
-    if (!mounted) return;
-    setState(() => _hasFocus = _effectiveFocusNode.hasFocus);
-    if (_hasFocus) {
-      _controller.forward();
-    } else {
-      _controller.reverse();
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
-    final borderColor = hasError
-        ? TogetherColors.error
-        : _hasFocus
-            ? TogetherColors.primary
-            : (isDark ? TogetherColors.darkBorder : TogetherColors.lightBorder);
-    final borderWidth = hasError || _hasFocus ? 2.0 : 1.0;
+    final text = isDark ? TogetherColors.darkText : TogetherColors.lightText;
+    final secondary = isDark
+        ? TogetherColors.darkTextSecondary
+        : TogetherColors.lightTextSecondary;
+    final line = isDark
+        ? TogetherColors.darkBorderStrong
+        : TogetherColors.lightBorderStrong;
 
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) => TogetherGlass.adaptive(
-        context: context,
-        blur: TogetherGlass.blurSubtle,
-        opacity: _hasFocus ? TogetherGlass.opacityStrong : TogetherGlass.opacityMedium,
-        radius: TogetherGlass.radiusSmall,
-        borderColorLight: hasError
-            ? TogetherColors.error
-            : _hasFocus
-                ? TogetherColors.primary
-                : TogetherColors.lightBorder,
-        borderColorDark: hasError
-            ? TogetherColors.error
-            : _hasFocus
-                ? TogetherColors.primary
-                : TogetherColors.darkBorder,
-        padding: EdgeInsets.zero,
-        child: TextFormField(
-          controller: widget.controller,
-          focusNode: _effectiveFocusNode,
-          obscureText: widget.obscureText,
-          keyboardType: widget.keyboardType,
-          textInputAction: widget.textInputAction,
-          onChanged: widget.onChanged,
-          onFieldSubmitted: widget.onSubmitted,
-          onTap: widget.onTap,
-          validator: widget.validator,
-          maxLines: widget.maxLines,
-          maxLength: widget.maxLength,
-          enabled: widget.enabled,
-          readOnly: widget.readOnly,
-          autofillHints: widget.autofillHints,
-          textCapitalization: widget.textCapitalization,
-          autocorrect: widget.autocorrect,
-          enableSuggestions: widget.enableSuggestions,
-          style: TogetherTypography.bodyLarge.copyWith(
-            color: isDark ? TogetherColors.darkText : TogetherColors.lightText,
-          ),
-          cursorColor: TogetherColors.primary,
-          cursorWidth: 2,
-          decoration: InputDecoration(
-            labelText: widget.label,
-            hintText: widget.hint,
-            helperText: widget.helperText,
-            errorText: widget.errorText,
-            prefixIcon: widget.prefixIcon != null
-                ? IconTheme(
-                    data: IconThemeData(
-                      color: isDark
-                          ? TogetherColors.darkTextSecondary
-                          : TogetherColors.lightTextSecondary,
-                      size: 22,
-                    ),
-                    child: widget.prefixIcon!,
-                  )
-                : null,
-            suffixIcon: widget.suffixIcon,
-            labelStyle: TogetherTypography.bodyMedium.copyWith(
-              color: (isDark ? TogetherColors.darkTextSecondary : TogetherColors.lightTextSecondary)
-                  .withValues(alpha: _hasFocus ? 1.0 : 0.7),
-            ),
-            hintStyle: TogetherTypography.bodyMedium.copyWith(
-              color: (isDark ? TogetherColors.darkTextSecondary : TogetherColors.lightTextSecondary)
-                  .withValues(alpha: 0.5),
-            ),
-            helperStyle: TogetherTypography.bodySmall.copyWith(
-              color: (isDark ? TogetherColors.darkTextSecondary : TogetherColors.lightTextSecondary)
-                  .withValues(alpha: 0.7),
-            ),
-            errorStyle: TogetherTypography.bodySmall.copyWith(
-              color: TogetherColors.error,
-            ),
-            filled: true,
-            fillColor: isDark
-                ? TogetherColors.darkSurface.withValues(alpha: _hasFocus ? 0.9 : 0.8)
-                : TogetherColors.lightSurface.withValues(alpha: _hasFocus ? 0.9 : 0.8),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(TogetherGlass.radiusSmall),
-              borderSide: BorderSide(
-                color: borderColor,
-                width: borderWidth,
+    OutlineInputBorder border(Color color, [double width = 1]) {
+      return OutlineInputBorder(
+        borderRadius: BorderRadius.circular(TogetherGlass.radiusSmall),
+        borderSide: BorderSide(color: color, width: width),
+      );
+    }
+
+    return TextFormField(
+      controller: controller,
+      focusNode: focusNode,
+      obscureText: obscureText,
+      keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      onChanged: onChanged,
+      onFieldSubmitted: onSubmitted,
+      onTap: onTap,
+      validator: validator,
+      maxLines: maxLines,
+      maxLength: maxLength,
+      enabled: enabled,
+      readOnly: readOnly,
+      autofillHints: autofillHints,
+      textCapitalization: textCapitalization,
+      autocorrect: autocorrect,
+      enableSuggestions: enableSuggestions,
+      style: TogetherTypography.bodyLarge.copyWith(color: text),
+      cursorColor: TogetherColors.primary,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        helperText: helperText,
+        helperMaxLines: 2,
+        errorText: errorText,
+        errorMaxLines: 3,
+        prefixIcon: prefixIcon == null
+            ? null
+            : IconTheme(
+                data: IconThemeData(color: secondary, size: 22),
+                child: prefixIcon!,
               ),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(TogetherGlass.radiusSmall),
-              borderSide: BorderSide(
-                color: borderColor,
-                width: borderWidth,
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(TogetherGlass.radiusSmall),
-              borderSide: BorderSide(
-                color: hasError ? TogetherColors.error : TogetherColors.primary,
-                width: 2,
-              ),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(TogetherGlass.radiusSmall),
-              borderSide: BorderSide(color: TogetherColors.error, width: 2),
-            ),
-            focusedErrorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(TogetherGlass.radiusSmall),
-              borderSide: BorderSide(color: TogetherColors.error, width: 2),
-            ),
-            disabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(TogetherGlass.radiusSmall),
-              borderSide: BorderSide(
-                color: (isDark ? TogetherColors.darkBorder : TogetherColors.lightBorder)
-                    .withValues(alpha: 0.5),
-                width: 1,
-              ),
-            ),
-            counterStyle: TogetherTypography.bodySmall.copyWith(
-              color: isDark ? TogetherColors.darkTextSecondary : TogetherColors.lightTextSecondary,
-            ),
-          ),
+        suffixIcon: suffixIcon,
+        labelStyle: TogetherTypography.bodyMedium.copyWith(color: secondary),
+        hintStyle: TogetherTypography.bodyMedium.copyWith(
+          color: secondary.withValues(alpha: 0.7),
         ),
+        helperStyle: TogetherTypography.bodySmall.copyWith(color: secondary),
+        errorStyle: TogetherTypography.bodySmall.copyWith(
+          color: TogetherColors.error,
+        ),
+        counterStyle: TogetherTypography.bodySmall.copyWith(color: secondary),
+        filled: true,
+        fillColor: isDark
+            ? TogetherColors.darkSurface
+            : TogetherColors.lightSurface,
+        contentPadding: const EdgeInsets.all(16),
+        border: border(line),
+        enabledBorder: border(line),
+        focusedBorder: border(TogetherColors.primary, 2),
+        errorBorder: border(TogetherColors.error),
+        focusedErrorBorder: border(TogetherColors.error, 2),
+        disabledBorder: border(line.withValues(alpha: 0.5)),
       ),
     );
   }
@@ -266,7 +160,6 @@ class GlassSearchField extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return TogetherGlass.adaptive(
       context: context,
-      blur: TogetherGlass.blurLight,
       opacity: TogetherGlass.opacityMedium,
       radius: TogetherGlass.radiusLarge,
       borderColorLight: TogetherColors.lightBorder,
@@ -285,8 +178,11 @@ class GlassSearchField extends StatelessWidget {
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: TogetherTypography.bodyMedium.copyWith(
-            color: (isDark ? TogetherColors.darkTextSecondary : TogetherColors.lightTextSecondary)
-                .withValues(alpha: 0.5),
+            color:
+                (isDark
+                        ? TogetherColors.darkTextSecondary
+                        : TogetherColors.lightTextSecondary)
+                    .withValues(alpha: 0.5),
           ),
           prefixIcon: leadingIcon != null
               ? IconTheme(
@@ -304,7 +200,10 @@ class GlassSearchField extends StatelessWidget {
           fillColor: isDark
               ? TogetherColors.darkSurface.withValues(alpha: 0.8)
               : TogetherColors.lightSurface.withValues(alpha: 0.8),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(TogetherGlass.radiusLarge),
             borderSide: BorderSide.none,
