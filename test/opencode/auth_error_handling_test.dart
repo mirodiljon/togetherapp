@@ -75,7 +75,7 @@ void main() {
     test('authErrorMessage expected messages', () {
       expect(
         authErrorMessage('Invalid login credentials'),
-        'Email yoki parol noto\u2018g\u2019ri.',
+        'Email yoki parol noto\u2018g\u2018ri.',
       );
       expect(
         authErrorMessage('Email not confirmed'),
