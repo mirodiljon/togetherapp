@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../localization.dart';
 import '../theme/together_colors.dart';
 import '../theme/together_glass.dart';
 import '../theme/together_typography.dart';
-import '../../pairing_screen.dart';
 
 class EmptyStateWidget extends StatelessWidget {
   const EmptyStateWidget({
@@ -120,23 +120,25 @@ class EmptyStateWidget extends StatelessWidget {
 class UnpairedEmptyState extends StatelessWidget {
   const UnpairedEmptyState({
     super.key,
-    this.onPair,
+    required this.onPair,
   });
 
-  final VoidCallback? onPair;
+  final VoidCallback onPair;
 
   @override
   Widget build(BuildContext context) {
     return EmptyStateWidget(
-      title: 'Juft bo‘lmagansiz',
-      subtitle: 'Do‘stingiz bilan birgalikda vaqt o‘tkazish uchun juftingizni ulang.',
+      title: tr(context, uz: 'Juftingizni ulang', en: 'Connect your partner'),
+      subtitle: tr(
+        context,
+        uz: 'Suhbat, xotiralar, kundalik va xarita ikkovingiz ulanganingizdan '
+            'keyin ochiladi.',
+        en: 'The chat, memories, diary and map open once you two are '
+            'connected.',
+      ),
       icon: const _PairingIcon(),
-      actionLabel: 'Juftingizni ulang',
-      onAction: onPair ?? () {
-        Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const PairingScreen()),
-        );
-      },
+      actionLabel: tr(context, uz: 'Ulash', en: 'Connect'),
+      onAction: onPair,
     );
   }
 }
@@ -163,19 +165,3 @@ class _PairingIcon extends StatelessWidget {
     );
   }
 }
-
-class NotificationsEmptyState extends StatelessWidget {
-  const NotificationsEmptyState({
-    super.key,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return EmptyStateWidget(
-      title: 'Bildirishnolar yo‘q',
-      subtitle: 'Yangi bildirishlar yoq. Juftingizning faoliyatini kuzatib boring.',
-      icon: const Icon(Icons.notifications_outlined, size: 40, color: TogetherColors.primary),
-    );
-  }
-}
-

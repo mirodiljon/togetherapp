@@ -1,0 +1,526 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/app_errors.dart';
+import '../../core/locale_controller.dart';
+import '../../core/localization.dart';
+import '../../core/theme/theme_controller.dart';
+import '../../core/widgets/empty_state_widget.dart';
+import '../../location_screen.dart';
+import '../../location_sharing_service.dart';
+import '../diary/diary_screen.dart';
+import '../chat/together_v3_chat.dart';
+import '../home/together_v3_home.dart';
+import '../memories/together_v3_memories.dart';
+import '../notifications/app_notifications_controller.dart';
+import '../notifications/notifications_screen.dart';
+import '../pairing/pair_disconnect.dart';
+import '../pairing/pairing_api.dart';
+import '../pairing/pairing_screen.dart';
+import '../presence/presence_controller.dart';
+import '../profile/together_v3_edit_profile.dart';
+import '../profile/together_v3_profile.dart';
+import '../settings/together_v3_settings.dart';
+import 'session_controller.dart';
+
+enum HomeTab { home, chat, location, diary, memories }
+
+/// Everything behind the sign-in: five tabs, and the pages opened from them.
+class HomeShell extends StatefulWidget {
+  const HomeShell({
+    super.key,
+    required this.client,
+    required this.themeController,
+    required this.localeController,
+  });
+
+  final SupabaseClient client;
+  final ThemeController themeController;
+  final LocaleController localeController;
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
+  late final SessionController _session = SessionController(
+    SupabaseSessionApi(widget.client),
+  );
+  late final PresenceController _presence = PresenceController(
+    SupabasePresenceApi(widget.client),
+  );
+  late final AppNotificationsController _notifications =
+      AppNotificationsController(SupabaseAppNotificationsApi(widget.client));
+
+  HomeTab _tab = HomeTab.home;
+
+  /// A tab is built when it is first opened, not all five at start-up.
+  final Set<HomeTab> _opened = {HomeTab.home};
+
+  DiaryTab _diaryTab = DiaryTab.shared;
+  int _diaryRequest = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _session.addListener(_onSession);
+    unawaited(_session.refresh());
+    final userId = _session.userId;
+    if (userId != null) _notifications.start(userId);
+    _presence.resume();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _session.removeListener(_onSession);
+    _presence.dispose();
+    _notifications.dispose();
+    _session.dispose();
+    super.dispose();
+  }
+
+  void _onSession() {
+    _presence.setPair(
+      coupleId: _session.coupleId,
+      partnerId: _session.partnerId,
+      myId: _session.userId,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _presence.resume();
+        _notifications.setVisibleKind(_visibleKind);
+        unawaited(_notifications.reload());
+        unawaited(_session.refresh());
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        _presence.pause();
+        // What arrives while the app is closed has not been seen.
+        _notifications.setVisibleKind(null);
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+        break;
+    }
+  }
+
+  AppNotificationKind? get _visibleKind => switch (_tab) {
+    HomeTab.chat => AppNotificationKind.message,
+    HomeTab.diary when _diaryTab == DiaryTab.shared =>
+      AppNotificationKind.diary,
+    _ => null,
+  };
+
+  void _select(HomeTab tab) {
+    if (_tab == tab) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _tab = tab;
+      _opened.add(tab);
+    });
+    _notifications.setVisibleKind(_visibleKind);
+  }
+
+  void _openDiary(DiaryTab tab) {
+    setState(() {
+      _diaryTab = tab;
+      _diaryRequest++;
+    });
+    _select(HomeTab.diary);
+    _notifications.setVisibleKind(_visibleKind);
+  }
+
+  Future<void> _push(Widget Function(BuildContext) builder) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ListenableBuilder(
+          listenable: Listenable.merge([
+            _session,
+            widget.themeController,
+            widget.localeController,
+          ]),
+          builder: (context, _) => builder(context),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openPairing() async {
+    final paired = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PairingScreen(api: SupabasePairingApi(widget.client)),
+      ),
+    );
+    if (paired == true) {
+      _goHome();
+      await _session.refresh();
+    }
+  }
+
+  void _goHome() {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _select(HomeTab.home);
+  }
+
+  Future<void> _disconnect() async {
+    final ended = await managePairDisconnect(
+      context,
+      widget.client,
+      partnerName: _session.partnerName,
+    );
+    if (!ended) return;
+    await _stopLocation();
+    _goHome();
+    await _session.refresh();
+  }
+
+  Future<void> _stopLocation() async {
+    try {
+      await LocationSharingService.stop(widget.client);
+    } catch (error) {
+      debugPrint('Stop location: $error');
+    }
+  }
+
+  Future<void> _signOut() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr(context, uz: 'Chiqasizmi?', en: 'Sign out?')),
+        content: Text(
+          tr(
+            context,
+            uz: 'Joylashuv ulashish ham to‘xtaydi. Yozishmalaringiz saqlanib '
+                'qoladi.',
+            en: 'Location sharing stops too. Your messages stay saved.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr(context, uz: 'Yo‘q', en: 'No')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr(context, uz: 'Chiqish', en: 'Sign out')),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    // Both need the session, so they come before the sign-out itself.
+    await _stopLocation();
+    _presence.pause();
+    try {
+      await widget.client.auth.signOut();
+    } catch (error) {
+      // Without a network the phone still forgets the session.
+      debugPrint('Sign out: $error');
+    }
+  }
+
+  void _openNotifications() {
+    _push(
+      (_) => NotificationsScreen(
+        controller: _notifications,
+        partnerName: _session.partnerName,
+        onOpen: (kind) {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          switch (kind) {
+            case AppNotificationKind.message:
+              _select(HomeTab.chat);
+            case AppNotificationKind.diary:
+              _openDiary(DiaryTab.shared);
+            case AppNotificationKind.other:
+              _select(HomeTab.home);
+          }
+        },
+      ),
+    );
+  }
+
+  void _openProfile() {
+    _push(
+      (_) => ProfileV3Screen(
+        profile: _session.profile,
+        email: _session.email,
+        avatarUrl: _session.avatarUrl,
+        partnerProfile: _session.partnerProfile,
+        partnerAvatarUrl: _session.partnerAvatarUrl,
+        pairedSince: _session.pairedSince,
+        togetherDays: _session.togetherDays,
+        onRefresh: _session.refresh,
+        onEditProfile: _openEditProfile,
+        onSettings: _openSettings,
+        onPair: _openPairing,
+        onDisconnect: _disconnect,
+        onSignOut: _signOut,
+      ),
+    );
+  }
+
+  void _openEditProfile() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => EditProfileV3Screen(
+          client: widget.client,
+          initialProfile: _session.profile ?? const {},
+          currentAvatarUrl: _session.avatarUrl,
+          onSave: _session.saveProfile,
+        ),
+      ),
+    );
+  }
+
+  void _openSettings() {
+    _push(
+      (_) => SettingsV3Screen(
+        themeController: widget.themeController,
+        localeController: widget.localeController,
+        isPaired: _session.isPaired,
+        onLocation: () {
+          _goHome();
+          _select(HomeTab.location);
+        },
+        onPairing: _openPairing,
+        onDisconnect: _disconnect,
+        onSignOut: _signOut,
+      ),
+    );
+  }
+
+  Widget _page(BuildContext context, HomeTab tab) {
+    final partnerName =
+        _session.partnerName ??
+        tr(context, uz: 'Juftingiz', en: 'Your partner');
+    final coupleId = _session.coupleId;
+    final userId = _session.userId ?? '';
+
+    if (tab != HomeTab.home && tab != HomeTab.diary && coupleId == null) {
+      return _NeedsPair(onPair: _openPairing);
+    }
+    return switch (tab) {
+      HomeTab.home => TogetherV3Home(
+        userName: _session.userName ?? tr(context, uz: 'Siz', en: 'You'),
+        userEmoji: _session.profile?['emoji_status']?.toString() ?? '',
+        avatarUrl: _session.avatarUrl,
+        partnerName: partnerName,
+        partnerEmoji:
+            _session.partnerProfile?['emoji_status']?.toString() ?? '',
+        partnerAvatarUrl: _session.partnerAvatarUrl,
+        isPaired: _session.isPaired,
+        partnerOnline: _presence.partnerOnline,
+        togetherDays: _session.togetherDays,
+        pairedSince: _session.pairedSince,
+        unreadNotifications: _notifications.unreadCount,
+        unreadMessages: _notifications.unreadOf(AppNotificationKind.message),
+        unreadDiary: _notifications.unreadOf(AppNotificationKind.diary),
+        onRefresh: () async {
+          await Future.wait([_session.refresh(), _notifications.reload()]);
+        },
+        onNotifications: _openNotifications,
+        onPairing: _openPairing,
+        onProfile: _openProfile,
+        onSettings: _openSettings,
+        onChat: () => _select(HomeTab.chat),
+        onMemories: () => _select(HomeTab.memories),
+        onDiary: () => _openDiary(DiaryTab.shared),
+        onNotes: () => _openDiary(DiaryTab.private),
+        onLocation: () => _select(HomeTab.location),
+      ),
+      // The keys start a tab over when the pair changes, so it can't keep
+      // showing or listening to an old one.
+      HomeTab.chat => TogetherV3Chat(
+        key: ValueKey('chat-$coupleId'),
+        isActive: _tab == HomeTab.chat,
+        onBack: _goHome,
+        coupleId: coupleId!,
+        partnerId: _session.partnerId ?? '',
+        partnerName: partnerName,
+        partnerAvatarUrl: _session.partnerAvatarUrl ?? '',
+        partnerOnline: _presence.partnerOnline,
+        partnerOpenAt: _presence.partnerOpenAt,
+        currentUserId: userId,
+      ),
+      HomeTab.location => LocationScreen(
+        key: ValueKey('location-$coupleId'),
+        client: widget.client,
+        coupleId: coupleId,
+        userId: userId,
+        userName: _session.userName ?? tr(context, uz: 'Siz', en: 'You'),
+        partnerName: partnerName,
+        userAvatarPath: _session.profile?['avatar_path']?.toString(),
+        partnerUserId: _session.partnerId,
+        partnerAvatarPath: _session.partnerProfile?['avatar_path']?.toString(),
+      ),
+      HomeTab.diary => NotesScreen(
+        key: ValueKey('diary-$coupleId'),
+        client: widget.client,
+        coupleId: coupleId,
+        userId: userId,
+        partnerName: partnerName,
+        tab: _diaryTab,
+        tabRequest: _diaryRequest,
+        onTabChanged: (tab) {
+          _diaryTab = tab;
+          _notifications.setVisibleKind(_visibleKind);
+        },
+        onPair: _openPairing,
+      ),
+      HomeTab.memories => TogetherV3Memories(
+        key: ValueKey('memories-$coupleId'),
+        onBack: _goHome,
+        coupleId: coupleId!,
+        currentUserId: userId,
+        partnerId: _session.partnerId ?? '',
+        partnerName: partnerName,
+      ),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([_session, _presence, _notifications]),
+      builder: (context, _) {
+        if (_session.isLoading) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (_session.error case final error?) {
+          return Scaffold(
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: EmptyStateWidget(
+                  icon: const Icon(Icons.cloud_off_rounded, size: 44),
+                  title: tr(context, uz: 'Ulanib bo‘lmadi', en: 'No luck yet'),
+                  subtitle: friendlyError(context, error),
+                  actionLabel: tr(context, uz: 'Qayta urinish', en: 'Retry'),
+                  onAction: _session.refresh,
+                ),
+              ),
+            ),
+          );
+        }
+
+        return PopScope(
+          canPop: _tab == HomeTab.home,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _select(HomeTab.home);
+          },
+          child: Scaffold(
+            body: SafeArea(
+              bottom: false,
+              child: IndexedStack(
+                index: _tab.index,
+                children: [
+                  for (final tab in HomeTab.values)
+                    if (_opened.contains(tab))
+                      TickerMode(
+                        enabled: tab == _tab,
+                        child: _page(context, tab),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                ],
+              ),
+            ),
+            bottomNavigationBar: _navigation(context),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _navigation(BuildContext context) {
+    final messages = _notifications.unreadOf(AppNotificationKind.message);
+    final diary = _notifications.unreadOf(AppNotificationKind.diary);
+
+    NavigationDestination item(
+      IconData icon,
+      IconData selected,
+      String label, [
+      int count = 0,
+    ]) {
+      Widget badge(IconData data) => Badge.count(
+        count: count,
+        isLabelVisible: count > 0,
+        child: Icon(data),
+      );
+      return NavigationDestination(
+        icon: badge(icon),
+        selectedIcon: badge(selected),
+        label: label,
+      );
+    }
+
+    return NavigationBar(
+      height: 68,
+      selectedIndex: _tab.index,
+      onDestinationSelected: (index) => _select(HomeTab.values[index]),
+      destinations: [
+        item(
+          Icons.home_outlined,
+          Icons.home_rounded,
+          tr(context, uz: 'Asosiy', en: 'Home'),
+        ),
+        item(
+          Icons.chat_bubble_outline_rounded,
+          Icons.chat_bubble_rounded,
+          tr(context, uz: 'Suhbat', en: 'Chat'),
+          messages,
+        ),
+        item(
+          Icons.location_on_outlined,
+          Icons.location_on_rounded,
+          tr(context, uz: 'Xarita', en: 'Map'),
+        ),
+        item(
+          Icons.menu_book_outlined,
+          Icons.menu_book_rounded,
+          tr(context, uz: 'Kundalik', en: 'Diary'),
+          diary,
+        ),
+        item(
+          Icons.photo_library_outlined,
+          Icons.photo_library_rounded,
+          tr(context, uz: 'Xotiralar', en: 'Memories'),
+        ),
+      ],
+    );
+  }
+}
+
+class _NeedsPair extends StatelessWidget {
+  const _NeedsPair({required this.onPair});
+
+  final VoidCallback onPair;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: EmptyStateWidget(
+        icon: const Icon(Icons.favorite_border_rounded, size: 44),
+        title: tr(context, uz: 'Avval ulaning', en: 'Connect first'),
+        subtitle: tr(
+          context,
+          uz: 'Bu bo‘lim juftingiz bilan ulanganingizdan keyin ochiladi.',
+          en: 'This part opens once you are connected with your partner.',
+        ),
+        actionLabel: tr(context, uz: 'Juftni ulash', en: 'Connect'),
+        onAction: onPair,
+      ),
+    );
+  }
+}

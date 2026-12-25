@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+
 import '../theme/together_colors.dart';
 import '../theme/together_glass.dart';
+import 'person_avatar.dart';
 
 class CoupleAvatarWidget extends StatelessWidget {
   const CoupleAvatarWidget({
     super.key,
     this.userAvatarUrl,
     this.partnerAvatarUrl,
+    this.userName,
     this.partnerName,
     this.partnerOnline,
     this.size = 80,
@@ -15,6 +18,7 @@ class CoupleAvatarWidget extends StatelessWidget {
 
   final String? userAvatarUrl;
   final String? partnerAvatarUrl;
+  final String? userName;
   final String? partnerName;
   final bool? partnerOnline;
   final double size;
@@ -23,7 +27,7 @@ class CoupleAvatarWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final avatarRadius = size / 2;
-    final offset = size * 0.35;
+    final offset = size * 0.74;
 
     return GestureDetector(
       onTap: onTap,
@@ -50,8 +54,8 @@ class CoupleAvatarWidget extends StatelessWidget {
               ),
             ),
             Positioned(
-              left: offset - 8,
-              top: avatarRadius - 10,
+              left: (offset + size) / 2 - 13,
+              top: size - 24,
               child: _buildHeartBadge(),
             ),
             if (partnerOnline == true)
@@ -83,19 +87,10 @@ class CoupleAvatarWidget extends StatelessWidget {
         ),
         boxShadow: TogetherGlass.shadowMedium,
       ),
-      child: CircleAvatar(
+      child: PersonAvatar(
+        url: avatarUrl,
+        name: isUser ? userName : partnerName,
         radius: radius - 2,
-        backgroundColor: TogetherColors.primary.withValues(alpha: 0.12),
-        backgroundImage: avatarUrl != null && avatarUrl.isNotEmpty
-            ? NetworkImage(avatarUrl)
-            : null,
-        child: avatarUrl == null || avatarUrl.isEmpty
-            ? Icon(
-                Icons.person_rounded,
-                size: radius,
-                color: TogetherColors.primary,
-              )
-            : null,
       ),
     );
   }
