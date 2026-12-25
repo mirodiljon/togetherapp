@@ -113,7 +113,7 @@ class TogetherV3Home extends StatelessWidget {
                   mainAxisSpacing: 12,
                   // Grows with the phone's text size, so nothing is cut off.
                   mainAxisExtent:
-                      76 + MediaQuery.textScalerOf(context).scale(66),
+                      60 + MediaQuery.textScalerOf(context).scale(66),
                 ),
                 delegate: SliverChildListDelegate.fixed(_actions(context)),
               ),
@@ -419,7 +419,9 @@ class _ActionCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TogetherTypography.titleMedium.copyWith(
-              color: isDark ? TogetherColors.darkText : TogetherColors.lightText,
+              color: isDark
+                  ? TogetherColors.darkText
+                  : TogetherColors.lightText,
               fontWeight: FontWeight.w700,
             ),
           ),

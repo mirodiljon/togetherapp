@@ -60,11 +60,14 @@ abstract final class TogetherMotion {
       transitionDuration: duration,
       reverseTransitionDuration: fastMedium,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final fade = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
-        final slide = Tween<Offset>(
-          begin: beginOffset,
-          end: Offset.zero,
-        ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutQuart));
+        final fade = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        final slide = Tween<Offset>(begin: beginOffset, end: Offset.zero)
+            .animate(
+              CurvedAnimation(parent: animation, curve: Curves.easeOutQuart),
+            );
         return FadeTransition(
           opacity: fade,
           child: SlideTransition(position: slide, child: child),
@@ -85,7 +88,10 @@ abstract final class TogetherMotion {
         final scale = Tween<double>(begin: 0.95, end: 1.0).animate(
           CurvedAnimation(parent: animation, curve: Curves.easeOutQuart),
         );
-        final fade = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+        final fade = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
         return FadeTransition(
           opacity: fade,
           child: ScaleTransition(scale: scale, child: child),

@@ -67,7 +67,7 @@ abstract final class TogetherTypography {
     fontSize: 16,
     fontWeight: FontWeight.w600,
     height: 1.5,
-    letterSpacing: 0.15,
+    letterSpacing: 0,
   );
 
   static const TextStyle titleSmall = TextStyle(
@@ -75,7 +75,7 @@ abstract final class TogetherTypography {
     fontSize: 14,
     fontWeight: FontWeight.w600,
     height: 1.43,
-    letterSpacing: 0.1,
+    letterSpacing: 0,
   );
 
   // Body styles
@@ -84,7 +84,7 @@ abstract final class TogetherTypography {
     fontSize: 16,
     fontWeight: FontWeight.w400,
     height: 1.5,
-    letterSpacing: 0.5,
+    letterSpacing: 0,
   );
 
   static const TextStyle bodyMedium = TextStyle(
@@ -92,7 +92,7 @@ abstract final class TogetherTypography {
     fontSize: 14,
     fontWeight: FontWeight.w400,
     height: 1.43,
-    letterSpacing: 0.25,
+    letterSpacing: 0,
   );
 
   static const TextStyle bodySmall = TextStyle(
@@ -100,7 +100,7 @@ abstract final class TogetherTypography {
     fontSize: 12,
     fontWeight: FontWeight.w400,
     height: 1.33,
-    letterSpacing: 0.4,
+    letterSpacing: 0,
   );
 
   // Label styles
@@ -109,7 +109,7 @@ abstract final class TogetherTypography {
     fontSize: 14,
     fontWeight: FontWeight.w600,
     height: 1.43,
-    letterSpacing: 0.1,
+    letterSpacing: 0,
   );
 
   static const TextStyle labelMedium = TextStyle(
@@ -117,7 +117,7 @@ abstract final class TogetherTypography {
     fontSize: 12,
     fontWeight: FontWeight.w500,
     height: 1.33,
-    letterSpacing: 0.5,
+    letterSpacing: 0,
   );
 
   static const TextStyle labelSmall = TextStyle(
@@ -125,11 +125,12 @@ abstract final class TogetherTypography {
     fontSize: 11,
     fontWeight: FontWeight.w500,
     height: 1.45,
-    letterSpacing: 0.5,
+    letterSpacing: 0,
   );
 
   // Helper to get responsive style
-  static TextStyle responsive(BuildContext context, {
+  static TextStyle responsive(
+    BuildContext context, {
     required TextStyle mobile,
     required TextStyle tablet,
     required TextStyle desktop,

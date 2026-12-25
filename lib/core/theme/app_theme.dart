@@ -7,6 +7,19 @@ abstract final class TogetherTheme {
 
   static ThemeData get dark => _buildTheme(Brightness.dark);
 
+  // Material spaces letters for Roboto; Inter is already spaced for text.
+  static const _tight = TextStyle(letterSpacing: 0);
+  static const _interSpacing = TextTheme(
+    titleMedium: _tight,
+    titleSmall: _tight,
+    bodyLarge: _tight,
+    bodyMedium: _tight,
+    bodySmall: _tight,
+    labelLarge: _tight,
+    labelMedium: _tight,
+    labelSmall: _tight,
+  );
+
   static ThemeData _buildTheme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
     final background = isDark
@@ -31,6 +44,7 @@ abstract final class TogetherTheme {
       useMaterial3: true,
       brightness: brightness,
       fontFamily: 'Inter',
+      textTheme: _interSpacing,
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
       appBarTheme: AppBarTheme(
@@ -88,7 +102,16 @@ abstract final class TogetherTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      dividerTheme: DividerThemeData(color: border),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          side: WidgetStatePropertyAll(BorderSide(color: border)),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(

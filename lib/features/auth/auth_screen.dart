@@ -133,7 +133,8 @@ class _AuthScreenState extends State<AuthScreen> {
         _show(
           tr(
             context,
-            uz: 'Emailingizga havola yubordik. Uni oching, keyin shu yerda '
+            uz:
+                'Emailingizga havola yubordik. Uni oching, keyin shu yerda '
                 'kiring.',
             en: 'We sent you a link. Open it, then sign in here.',
           ),
@@ -164,9 +165,11 @@ class _AuthScreenState extends State<AuthScreen> {
       _show(
         tr(
           context,
-          uz: 'Shu manzilda akkaunt bo‘lsa, parolni yangilash havolasi '
+          uz:
+              'Shu manzilda akkaunt bo‘lsa, parolni yangilash havolasi '
               'boradi. Uni shu telefonda oching.',
-          en: 'If this address has an account, a reset link is on its way. '
+          en:
+              'If this address has an account, a reset link is on its way. '
               'Open it on this phone.',
         ),
       );
@@ -224,9 +227,14 @@ class _AuthScreenState extends State<AuthScreen> {
                             textInputAction: TextInputAction.next,
                             autofillHints: const [AutofillHints.name],
                             maxLength: 120,
+                            buildCounter: (
+                              _, {
+                              required currentLength,
+                              required isFocused,
+                              required maxLength,
+                            }) => null,
                             enabled: !_busy,
-                            validator: (value) =>
-                                (value ?? '').trim().isEmpty
+                            validator: (value) => (value ?? '').trim().isEmpty
                                 ? tr(
                                     context,
                                     uz: 'Ismingizni yozing.',
@@ -431,9 +439,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                 ),
                 TextButton(
                   onPressed: _busy ? null : widget.onDone,
-                  child: Text(
-                    tr(context, uz: 'Hozir emas', en: 'Not now'),
-                  ),
+                  child: Text(tr(context, uz: 'Hozir emas', en: 'Not now')),
                 ),
               ],
             ),

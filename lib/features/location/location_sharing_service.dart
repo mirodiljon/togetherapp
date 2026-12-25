@@ -147,7 +147,9 @@ class LocationSharingService implements LocationSharing {
   /// each other's copy, and the person would find themselves signed out.
   Future<String> _freshToken() async {
     final session = _client.auth.currentSession;
-    if (session == null) throw const LocationException(LocationProblem.signedOut);
+    if (session == null) {
+      throw const LocationException(LocationProblem.signedOut);
+    }
     final expiresAt = DateTime.fromMillisecondsSinceEpoch(
       (session.expiresAt ?? 0) * 1000,
     );

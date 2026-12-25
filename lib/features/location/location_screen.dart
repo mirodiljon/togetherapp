@@ -272,6 +272,7 @@ class _People extends StatelessWidget {
               const Divider(height: 1),
               _Person(
                 name: tr(context, uz: 'Siz', en: 'You'),
+                avatarName: screen.userName,
                 avatarUrl: screen.userAvatarUrl,
                 state: _stateText(context, mine, controller.now),
                 live: controller.isLive(mine),
@@ -310,6 +311,7 @@ class _People extends StatelessWidget {
 class _Person extends StatelessWidget {
   const _Person({
     required this.name,
+    this.avatarName,
     required this.avatarUrl,
     required this.state,
     required this.live,
@@ -317,6 +319,9 @@ class _Person extends StatelessWidget {
   });
 
   final String name;
+
+  /// Gives the picture its first letter where [name] is a word like "You".
+  final String? avatarName;
   final String? avatarUrl;
   final String state;
   final bool live;
@@ -329,7 +334,7 @@ class _Person extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          PersonAvatar(url: avatarUrl, name: name, radius: 18),
+          PersonAvatar(url: avatarUrl, name: avatarName ?? name, radius: 18),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -415,7 +420,9 @@ class _SharingPanel extends StatelessWidget {
               Expanded(
                 child: FilledButton.icon(
                   onPressed: busy ? null : onStop,
-                  icon: busy ? const _Spinner() : const Icon(Icons.stop_rounded),
+                  icon: busy
+                      ? const _Spinner()
+                      : const Icon(Icons.stop_rounded),
                   label: Text(tr(context, uz: 'To‘xtatish', en: 'Stop')),
                 ),
               ),
@@ -437,7 +444,11 @@ class _SharingPanel extends StatelessWidget {
                 ? const _Spinner()
                 : const Icon(Icons.my_location_rounded),
             label: Text(
-              tr(context, uz: 'Joylashuvimni ulashish', en: 'Share my location'),
+              tr(
+                context,
+                uz: 'Joylashuvimni ulashish',
+                en: 'Share my location',
+              ),
             ),
           ),
         const SizedBox(height: 8),
@@ -484,9 +495,7 @@ class _SharingPanel extends StatelessWidget {
     };
     return _Problem(
       text: locationErrorText(context, notice),
-      action: fixable
-          ? tr(context, uz: 'Sozlamalar', en: 'Settings')
-          : null,
+      action: fixable ? tr(context, uz: 'Sozlamalar', en: 'Settings') : null,
       onAction: () => controller.openSettingsFor(problem!),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../theme/together_colors.dart';
 import '../theme/together_glass.dart';
 import '../theme/together_motion.dart';
@@ -8,7 +9,7 @@ class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
     required this.child,
-    this.padding,
+    this.padding = const EdgeInsets.all(16),
     this.margin,
     this.opacity = TogetherGlass.opacityMedium,
     this.radius = TogetherGlass.radiusMedium,
@@ -95,13 +96,9 @@ class _PressableCardState extends State<_PressableCard>
       lowerBound: 0.0,
       upperBound: 1.0,
     );
-    _scaleAnimation = Tween<double>(
-      begin: 1.0,
-      end: widget.scale,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: TogetherMotion.emphasized,
-    ));
+    _scaleAnimation = Tween<double>(begin: 1.0, end: widget.scale).animate(
+      CurvedAnimation(parent: _controller, curve: TogetherMotion.emphasized),
+    );
   }
 
   @override
@@ -136,10 +133,8 @@ class _PressableCardState extends State<_PressableCard>
         onTapCancel: _handleTapCancel,
         child: AnimatedBuilder(
           animation: _scaleAnimation,
-          builder: (context, child) => Transform.scale(
-            scale: _scaleAnimation.value,
-            child: child,
-          ),
+          builder: (context, child) =>
+              Transform.scale(scale: _scaleAnimation.value, child: child),
           child: widget.child,
         ),
       ),
@@ -206,8 +201,12 @@ class GlassCardWithHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? TogetherColors.darkText : TogetherColors.lightText;
-    final textColorSecondary = isDark ? TogetherColors.darkTextSecondary : TogetherColors.lightTextSecondary;
+    final textColor = isDark
+        ? TogetherColors.darkText
+        : TogetherColors.lightText;
+    final textColorSecondary = isDark
+        ? TogetherColors.darkTextSecondary
+        : TogetherColors.lightTextSecondary;
 
     return TogetherGlass.adaptive(
       context: context,
