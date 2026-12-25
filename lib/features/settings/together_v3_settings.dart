@@ -227,6 +227,7 @@ class SettingsV3Screen extends StatelessWidget {
     AppFeature.dailyQuestion,
     AppFeature.importantDates,
     AppFeature.thinkingOfYou,
+    AppFeature.voiceMessages,
     AppFeature.closedNotifications,
     AppFeature.homeWidget,
   ];
@@ -527,6 +528,19 @@ class _FeatureItem extends StatelessWidget {
             en:
                 'One tap makes your partner’s phone vibrate. Switched off, '
                 'theirs don’t show here either.',
+          ),
+        ),
+        AppFeature.voiceMessages => (
+          Icons.mic_none_rounded,
+          tr(context, uz: 'Ovozli xabar', en: 'Voice messages'),
+          tr(
+            context,
+            uz:
+                'Suhbatda ovoz yozish tugmasi. O‘chirsangiz ham, sizga kelgan '
+                'ovozli xabarlarni eshitasiz.',
+            en:
+                'The microphone button in the chat. Voice messages you receive '
+                'still play when this is off.',
           ),
         ),
         AppFeature.closedNotifications => (

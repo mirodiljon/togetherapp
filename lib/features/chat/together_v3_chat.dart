@@ -3,15 +3,19 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_errors.dart';
 import '../../core/localization.dart';
+import '../../core/phone.dart';
 import '../../core/widgets/empty_state_widget.dart';
 import 'chat_controller.dart';
 import 'chat_widgets.dart';
 import 'supabase_chat_api.dart';
+import 'voice/voice_player.dart';
+import 'voice/voice_recording.dart';
 
 class TogetherV3Chat extends StatefulWidget {
   const TogetherV3Chat({
@@ -25,7 +29,10 @@ class TogetherV3Chat extends StatefulWidget {
     required this.partnerOnline,
     required this.partnerOpenAt,
     required this.currentUserId,
+    this.voiceEnabled = false,
     this.api,
+    this.recorder,
+    this.output,
   });
 
   final bool isActive;
@@ -40,8 +47,13 @@ class TogetherV3Chat extends StatefulWidget {
   final ValueListenable<DateTime?> partnerOpenAt;
   final String currentUserId;
 
+  /// Whether voice messages can be made here. Received ones always play.
+  final bool voiceEnabled;
+
   /// Tests pass their own.
   final ChatApi? api;
+  final VoiceRecorder? recorder;
+  final VoiceOutput? output;
 
   @override
   State<TogetherV3Chat> createState() => _TogetherV3ChatState();
@@ -52,7 +64,18 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
   final _text = TextEditingController();
   final _scroll = ScrollController();
   late final ChatController _chat;
+  late final _voice = VoiceRecording(
+    widget.recorder ?? PhoneVoiceRecorder(),
+    keepAwake: Phone.keepAwake,
+  );
+  late final _player = VoicePlayer(
+    widget.output ?? PhoneVoiceOutput(),
+    keepAwake: Phone.keepAwake,
+  );
   bool _inForeground = true;
+
+  /// Out of sight, not only behind a question from Android.
+  bool _hidden = false;
 
   /// Far from the newest message: offer a way back down.
   bool _scrolledUp = false;
@@ -85,7 +108,13 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
       oldWidget.partnerOpenAt.removeListener(_onPartnerOpen);
       widget.partnerOpenAt.addListener(_onPartnerOpen);
     }
-    if (oldWidget.isActive != widget.isActive) _updateVisible();
+    if (oldWidget.isActive != widget.isActive) {
+      _updateVisible();
+      if (!widget.isActive) _quiet();
+    }
+    if (oldWidget.voiceEnabled && !widget.voiceEnabled) {
+      unawaited(_voice.cancel());
+    }
   }
 
   void _onPartnerOpen() => _chat.setPartnerOpenAt(widget.partnerOpenAt.value);
@@ -96,6 +125,18 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
     if (inForeground && !_inForeground) unawaited(_chat.reload());
     _inForeground = inForeground;
     _updateVisible();
+    _hidden = switch (state) {
+      AppLifecycleState.resumed => false,
+      AppLifecycleState.inactive => _hidden,
+      _ => true,
+    };
+    if (_hidden) _quiet();
+  }
+
+  /// Nothing is recorded or played while nobody looks at the chat.
+  void _quiet() {
+    unawaited(_voice.hold());
+    unawaited(_player.pause());
   }
 
   void _updateVisible() => _chat.setVisible(widget.isActive && _inForeground);
@@ -106,6 +147,8 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
     widget.partnerOpenAt.removeListener(_onPartnerOpen);
     _scroll.dispose();
     _text.dispose();
+    _voice.dispose();
+    _player.dispose();
     _chat.dispose();
     super.dispose();
   }
@@ -128,11 +171,13 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
     );
   }
 
-  void _say(String text) {
+  void _say(String text, {SnackBarAction? action}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+      ..showSnackBar(
+        SnackBar(content: Text(text), action: action, persist: false),
+      );
   }
 
   void _send() {
@@ -152,6 +197,67 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
     if (_chat.importantOnly) unawaited(_chat.setImportantOnly(false));
     unawaited(_chat.sendText(text));
     _toNewest();
+  }
+
+  Future<void> _record() async {
+    try {
+      await _player.stop();
+      final allowed = await _voice.start();
+      if (!mounted) return;
+      if (_hidden || !widget.isActive) {
+        await _voice.hold();
+        return;
+      }
+      if (allowed) return;
+      _say(
+        tr(
+          context,
+          uz: 'Mikrofonga ruxsat berilmagan. Uni telefon sozlamalarida yoqing.',
+          en: 'The microphone is not allowed. Turn it on in the phone’s settings.',
+        ),
+        action: SnackBarAction(
+          label: tr(context, uz: 'Sozlamalar', en: 'Settings'),
+          onPressed: () => unawaited(Geolocator.openAppSettings()),
+        ),
+      );
+    } catch (error) {
+      if (kDebugMode) debugPrint('Voice recording: $error');
+      if (!mounted) return;
+      _say(
+        tr(
+          context,
+          uz: 'Ovoz yozilmadi. Mikrofon band bo‘lishi mumkin.',
+          en: 'Recording didn’t start. The microphone may be in use.',
+        ),
+      );
+    }
+  }
+
+  Future<void> _sendVoice() async {
+    final note = await _voice.finish();
+    if (!mounted) return;
+    if (note == null) {
+      _say(
+        tr(
+          context,
+          uz: 'Yozuv juda qisqa bo‘ldi. Kamida bir soniya gapiring.',
+          en: 'That was too short. Speak for at least a second.',
+        ),
+      );
+      return;
+    }
+    if (_chat.importantOnly) unawaited(_chat.setImportantOnly(false));
+    unawaited(_chat.sendVoice(note));
+    _toNewest();
+  }
+
+  Future<void> _play(ChatMessage message) async {
+    try {
+      await _voice.hold();
+      await _player.toggle(message.id, () => _chat.soundOf(message));
+    } catch (error) {
+      if (mounted) _say(friendlyError(context, error));
+    }
   }
 
   Future<void> _pickImage() async {
@@ -204,7 +310,11 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
                           uz: 'Muhimlardan olish',
                           en: 'Remove from important',
                         )
-                      : tr(sheet, uz: 'Muhim deb belgilash', en: 'Mark important'),
+                      : tr(
+                          sheet,
+                          uz: 'Muhim deb belgilash',
+                          en: 'Mark important',
+                        ),
                   () => _setImportant(message),
                 ),
               if (message.text.isNotEmpty)
@@ -222,7 +332,11 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
               else if (_chat.canDelete(message))
                 tile(
                   Icons.delete_outline_rounded,
-                  tr(sheet, uz: 'Ikkalangizda ham o‘chirish', en: 'Delete for both'),
+                  tr(
+                    sheet,
+                    uz: 'Ikkalangizda ham o‘chirish',
+                    en: 'Delete for both',
+                  ),
                   () => _delete(message),
                 )
               else if (mine)
@@ -326,6 +440,10 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
                 onChanged: _chat.textChanged,
                 onSend: _send,
                 onImage: () => unawaited(_pickImage()),
+                recording: widget.voiceEnabled ? _voice : null,
+                onRecord: () => unawaited(_record()),
+                onDiscardVoice: () => unawaited(_voice.cancel()),
+                onSendVoice: () => unawaited(_sendVoice()),
               ),
             ],
           ),
@@ -430,6 +548,8 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
                     linkFor: _chat.linkFor,
                     onActions: () => unawaited(_showActions(message)),
                     onOpenImage: _openImage,
+                    player: _player,
+                    onPlay: () => unawaited(_play(message)),
                   ),
                 ],
               ),

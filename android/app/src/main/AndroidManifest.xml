@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- "Seni o'yladim" makes the phone beat like a heart. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Voice messages. Asked for at the first tap on the microphone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Notifications while the app is closed go on after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

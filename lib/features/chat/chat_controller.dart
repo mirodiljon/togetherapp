@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'voice/voice_recording.dart';
+
 /// Where a message is on its way.
 enum MessageState { sending, failed, stored }
 
@@ -15,6 +17,7 @@ class ChatMessage {
     this.text = '',
     this.mediaType = 'text',
     this.mediaPath,
+    this.duration = Duration.zero,
     this.isRead = false,
     this.isImportant = false,
     this.state = MessageState.stored,
@@ -30,6 +33,9 @@ class ChatMessage {
       text: row['content']?.toString() ?? '',
       mediaType: row['media_type']?.toString() ?? 'text',
       mediaPath: row['media_url']?.toString(),
+      duration: Duration(
+        milliseconds: (row['media_duration_ms'] as num?)?.toInt() ?? 0,
+      ),
       isRead: row['is_read'] == true,
       isImportant: row['is_important'] == true,
     );
@@ -41,11 +47,15 @@ class ChatMessage {
   final String text;
   final String mediaType;
   final String? mediaPath;
+
+  /// The length of a voice message.
+  final Duration duration;
   final bool isRead;
   final bool isImportant;
   final MessageState state;
 
   bool get isImage => mediaType == 'image' && mediaPath != null;
+  bool get isVoice => mediaType == 'audio';
   bool get isStored => state == MessageState.stored;
 
   ChatMessage copyWith({bool? isImportant, MessageState? state}) {
@@ -56,6 +66,7 @@ class ChatMessage {
       text: text,
       mediaType: mediaType,
       mediaPath: mediaPath,
+      duration: duration,
       isRead: isRead,
       isImportant: isImportant ?? this.isImportant,
       state: state ?? this.state,
@@ -94,10 +105,12 @@ abstract interface class ChatApi {
   });
   Future<ChatMessage> sendText(String text);
   Future<ChatMessage> sendImage(Uint8List bytes, String fileName);
+  Future<ChatMessage> sendVoice(VoiceNote note);
   Future<void> markRead();
   Future<void> setImportant(String id, bool important);
   Future<void> delete(ChatMessage message);
   Future<String> signedUrl(String path);
+  Future<Uint8List> download(String path);
 }
 
 class ChatController extends ChangeNotifier implements ChatEvents {
@@ -117,6 +130,9 @@ class ChatController extends ChangeNotifier implements ChatEvents {
   /// Links live for an hour.
   static const _linkLifetime = Duration(minutes: 50);
 
+  /// Voice messages that stay in memory, at most half a megabyte each.
+  static const _keptSounds = 12;
+
   final ChatApi _api;
   final String userId;
   final int pageSize;
@@ -128,6 +144,10 @@ class ChatController extends ChangeNotifier implements ChatEvents {
   final Map<String, ChatMessage> _olderImportant = {};
   final Map<String, ({Future<String?> url, DateTime at})> _links = {};
   final Set<String> _deleting = {};
+
+  /// Recordings that are not stored yet, by the id of their message.
+  final Map<String, VoiceNote> _notes = {};
+  final Map<String, Future<Uint8List>> _sounds = {};
 
   ChatConnection? _connection;
   List<ChatMessage> _messages = const [];
@@ -290,7 +310,10 @@ class ChatController extends ChangeNotifier implements ChatEvents {
         !_byId.containsKey(message.id) &&
         _byId.values.any(
           (other) =>
-              other.state == MessageState.sending && other.text == message.text,
+              other.state == MessageState.sending &&
+              other.mediaType == message.mediaType &&
+              other.text == message.text &&
+              other.duration == message.duration,
         )) {
       return; // The answer to the insert puts it in place of the waiting one.
     }
@@ -335,13 +358,32 @@ class ChatController extends ChangeNotifier implements ChatEvents {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return Future.value();
     _typing(false);
+    return _send(
+      ChatMessage(
+        id: 'local-${_localId++}',
+        senderId: userId,
+        createdAt: _now(),
+        text: trimmed,
+        state: MessageState.sending,
+      ),
+    );
+  }
+
+  /// Like [sendText], for a recording.
+  Future<void> sendVoice(VoiceNote note) {
     final message = ChatMessage(
       id: 'local-${_localId++}',
       senderId: userId,
       createdAt: _now(),
-      text: trimmed,
+      mediaType: 'audio',
+      duration: note.duration,
       state: MessageState.sending,
     );
+    _notes[message.id] = note;
+    return _send(message);
+  }
+
+  Future<void> _send(ChatMessage message) {
     _byId[message.id] = message;
     _refresh();
     return _queue(message);
@@ -352,24 +394,30 @@ class ChatController extends ChangeNotifier implements ChatEvents {
     if (message == null || message.state != MessageState.failed) {
       return Future.value();
     }
-    final again = message.copyWith(state: MessageState.sending);
-    _byId[id] = again;
-    _refresh();
-    return _queue(again);
+    return _send(message.copyWith(state: MessageState.sending));
   }
 
   /// Drops a message that could not be sent.
   void discard(String id) {
     if (_byId[id]?.state != MessageState.failed) return;
     _byId.remove(id);
+    _notes.remove(id);
     _refresh();
   }
 
   Future<void> _queue(ChatMessage message) {
     return _sendQueue = _sendQueue.then((_) async {
       try {
-        final stored = await _api.sendText(message.text);
+        final note = _notes[message.id];
+        final stored = note == null
+            ? await _api.sendText(message.text)
+            : await _api.sendVoice(note);
         _byId.remove(message.id);
+        _notes.remove(message.id);
+        final path = stored.mediaPath;
+        if (note != null && path != null) {
+          _keepSound(path, Future.value(note.bytes));
+        }
         _put(stored);
       } catch (error) {
         if (kDebugMode) debugPrint('Sending: $error');
@@ -465,6 +513,31 @@ class ChatController extends ChangeNotifier implements ChatEvents {
     });
     _links[path] = (url: link, at: _now());
     return link;
+  }
+
+  /// The sound of a stored voice message. It is downloaded once.
+  Future<Uint8List> soundOf(ChatMessage message) {
+    final path = message.mediaPath;
+    if (path == null) throw StateError('The recording has no file.');
+    final known = _sounds[path];
+    if (known != null) return known;
+    final sound = _api.download(path);
+    _keepSound(path, sound);
+    // A failed download is tried again at the next tap.
+    unawaited(
+      sound.then<void>(
+        (_) {},
+        onError: (Object _) {
+          _sounds.remove(path);
+        },
+      ),
+    );
+    return sound;
+  }
+
+  void _keepSound(String path, Future<Uint8List> sound) {
+    _sounds[path] = sound;
+    if (_sounds.length > _keptSounds) _sounds.remove(_sounds.keys.first);
   }
 
   // State ---------------------------------------------------------------------

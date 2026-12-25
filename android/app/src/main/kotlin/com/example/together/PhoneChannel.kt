@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.WindowManager
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
@@ -18,6 +19,7 @@ class PhoneChannel(private val activity: Activity, messenger: BinaryMessenger) {
             try {
                 when (call.method) {
                     "heartbeat" -> result.success(heartbeat())
+                    "keepAwake" -> result.success(keepAwake(call.arguments == true))
                     "startClosedAppNews" ->
                         result.success(ClosedAppNews.start(context, call.arguments as String))
                     "stopClosedAppNews" -> result.success(ClosedAppNews.stop(context))
@@ -56,6 +58,11 @@ class PhoneChannel(private val activity: Activity, messenger: BinaryMessenger) {
         val open = activity.intent?.getStringExtra(ClosedAppNews.OPEN)
         activity.intent?.removeExtra(ClosedAppNews.OPEN)
         return open
+    }
+
+    private fun keepAwake(awake: Boolean) {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (awake) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
     }
 
     private fun heartbeat() {

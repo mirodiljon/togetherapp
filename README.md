@@ -47,6 +47,8 @@ ko‘rinadi (`supabase/README.md`ga qarang):
   yozganingizdan keyin ochiladi, buni bazaning o‘zi nazorat qiladi
 - Muhim sanalar: tug‘ilgan kun, yillik va boshqa kunlargacha necha kun qolgani
 - “Seni o‘yladim”: bir bosishda juftingizning telefoni yurak urgandek titraydi
+- Ovozli xabar: suhbatda mikrofonni bosib yoziladi, eng ko‘pi 2 daqiqa. Bir
+  daqiqasi taxminan 240 KB, fayl faqat ikkalangizga ochiq
 - Ilova yopiq paytdagi bildirishnoma: Android taxminan har 15 daqiqada bazadan
   faqat yangiliklar sonini so‘raydi, telefon uzoq tegilmasa kamroq. Xabar matni
   va ismlar bildirishnomada ko‘rinmaydi. Boshida o‘chiq turadi

@@ -4,13 +4,21 @@ import 'package:together/features/chat/together_v3_chat.dart';
 
 import '../../support/app.dart';
 import 'fake_chat_api.dart';
+import 'fake_voice.dart';
 
 void main() {
   late FakeChatApi api;
+  late FakeVoiceRecorder recorder;
+  late FakeVoiceOutput output;
 
-  Widget screen({String language = 'uz', bool dark = false}) => testApp(
+  Widget screen({
+    String language = 'uz',
+    bool dark = false,
+    bool voice = true,
+    bool active = true,
+  }) => testApp(
     TogetherV3Chat(
-      isActive: true,
+      isActive: active,
       onBack: () {},
       coupleId: 'couple',
       partnerId: 'partner',
@@ -19,13 +27,20 @@ void main() {
       partnerOnline: true,
       partnerOpenAt: ValueNotifier<DateTime?>(null),
       currentUserId: 'me',
+      voiceEnabled: voice,
       api: api,
+      recorder: recorder,
+      output: output,
     ),
     language: language,
     dark: dark,
   );
 
-  setUp(() => api = FakeChatApi());
+  setUp(() {
+    api = FakeChatApi();
+    recorder = FakeVoiceRecorder();
+    output = FakeVoiceOutput();
+  });
 
   testWidgets('an empty chat explains itself', (tester) async {
     useSmallPhone(tester);
@@ -71,6 +86,127 @@ void main() {
     await tester.tap(find.text('Muhim deb belgilash'));
     await tester.pumpAndSettle();
     expect(api.rows.single.isImportant, isTrue);
+  });
+
+  group('voice messages', () {
+    /// The recording is timed by the clock of the phone.
+    Future<void> speak(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Ovozli xabar yozish'));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 1100)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    testWidgets('are recorded and sent', (tester) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      await speak(tester);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('0:01'), findsOneWidget);
+      await tester.tap(find.byTooltip('Yuborish'));
+      await tester.pumpAndSettle();
+      expect(api.sent, ['voice 1']);
+      expect(find.byTooltip('Ovozli xabarni eshitish'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('can be thrown away', (tester) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      await speak(tester);
+      await tester.tap(find.byTooltip('Yozuvni o‘chirish'));
+      await tester.pumpAndSettle();
+      expect(recorder.calls, ['start', 'cancel']);
+      expect(api.sent, isEmpty);
+      expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('stop when the chat is left and wait there', (tester) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      await speak(tester);
+      await tester.pumpWidget(screen(active: false));
+      await tester.pumpAndSettle();
+      expect(recorder.calls, ['start', 'stop']);
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      expect(find.text('Yuborishga tayyor'), findsOneWidget);
+    });
+
+    testWidgets('need the microphone', (tester) async {
+      recorder.isAllowed = false;
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Ovozli xabar yozish'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Mikrofonga ruxsat berilmagan'),
+        findsOneWidget,
+      );
+      expect(find.text('Sozlamalar'), findsOneWidget);
+    });
+
+    testWidgets('play and pause in the bubble', (tester) async {
+      api.storeVoice(from: 'partner', seconds: 65);
+      await tester.pumpWidget(screen(voice: false));
+      await tester.pumpAndSettle();
+      expect(find.text('1:05'), findsOneWidget);
+      await tester.tap(find.byTooltip('Ovozli xabarni eshitish'));
+      await tester.pumpAndSettle();
+      output.positions.add(const Duration(seconds: 12));
+      await tester.pumpAndSettle();
+      expect(find.text('0:12'), findsOneWidget);
+      await tester.tap(find.byTooltip('To‘xtatib turish'));
+      await tester.pumpAndSettle();
+      expect(output.calls.last, 'pause');
+    });
+
+    testWidgets('that can’t be fetched say so', (tester) async {
+      api.storeVoice(from: 'partner');
+      api.failDownloads = true;
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Ovozli xabarni eshitish'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.byTooltip('Ovozli xabarni eshitish'), findsOneWidget);
+    });
+
+    testWidgets('have no microphone when switched off', (tester) async {
+      await tester.pumpWidget(screen(voice: false));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Ovozli xabar yozish'), findsNothing);
+      expect(find.byIcon(Icons.send_rounded), findsOneWidget);
+    });
+
+    testWidgets('give way to what is typed', (tester) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Salom');
+      await tester.pump();
+      expect(find.byTooltip('Ovozli xabar yozish'), findsNothing);
+      expect(find.byTooltip('Yuborish'), findsOneWidget);
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets('fit a small phone with large text (dark: $dark)', (
+        tester,
+      ) async {
+        useSmallPhone(tester, textScale: 1.6);
+        api.storeVoice(from: 'partner', minutesAgo: 2);
+        api.storeVoice(from: 'me', minutesAgo: 1, read: true);
+        await tester.pumpWidget(screen(dark: dark));
+        await tester.pumpAndSettle();
+        await speak(tester);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(screen(dark: dark, active: false));
+        await tester.pumpAndSettle();
+        expect(find.text('Yuborishga tayyor'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   for (final dark in [false, true]) {

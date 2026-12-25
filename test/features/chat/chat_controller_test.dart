@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:together/core/media_files.dart';
 import 'package:together/features/chat/chat_controller.dart';
+import 'package:together/features/chat/voice/voice_recording.dart';
 
 import 'fake_chat_api.dart';
 
@@ -113,6 +115,71 @@ void main() {
     api.sendGate!.complete();
     await settle();
     expect(texts(), ['hi']);
+  });
+
+  group('voice messages', () {
+    VoiceNote note(int seconds) => VoiceNote(
+      bytes: Uint8List.fromList([1, 2, 3]),
+      duration: Duration(seconds: seconds),
+    );
+
+    test('go out in line with the text and are not downloaded again', () async {
+      chat.start();
+      await settle();
+      api.sendGate = Completer();
+      api.echoSends = true;
+      unawaited(chat.sendText('one'));
+      unawaited(chat.sendVoice(note(4)));
+      await settle();
+      expect(chat.messages, hasLength(2));
+      expect(chat.messages.first.isVoice, isTrue);
+      expect(chat.messages.first.state, MessageState.sending);
+
+      api.sendGate!.complete();
+      await settle();
+      expect(api.sent, ['one', 'voice 4']);
+      expect(chat.messages, hasLength(2));
+      expect(await chat.soundOf(chat.messages.first), [1, 2, 3]);
+      expect(api.downloads, 0);
+    });
+
+    test('that failed are kept with their sound', () async {
+      chat.start();
+      await settle();
+      api.failSends = true;
+      await chat.sendVoice(note(4));
+      expect(chat.messages.single.state, MessageState.failed);
+      api.failSends = false;
+      await chat.retry(chat.messages.single.id);
+      expect(api.sent, ['voice 4']);
+      expect(chat.messages.single.isStored, isTrue);
+    });
+
+    test('from the partner are downloaded once', () async {
+      final theirs = api.storeVoice(from: 'partner');
+      chat.start();
+      await settle();
+      api.failDownloads = true;
+      await expectLater(chat.soundOf(theirs), throwsStateError);
+      api.failDownloads = false;
+      final first = await chat.soundOf(theirs);
+      expect(await chat.soundOf(theirs), first);
+      expect(api.downloads, 2);
+    });
+
+    test('read their length from the row', () {
+      final message = ChatMessage.fromRow({
+        'id': 'a',
+        'sender_id': 'me',
+        'created_at': '2026-12-25T12:00:00Z',
+        'content': null,
+        'media_type': 'audio',
+        'media_url': 'couple/me/a.m4a',
+        'media_duration_ms': 7300,
+      });
+      expect(message.isVoice, isTrue);
+      expect(message.duration, const Duration(milliseconds: 7300));
+    });
   });
 
   test('delivered means the partner had the app open afterwards', () async {

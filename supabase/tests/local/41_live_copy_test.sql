@@ -5,9 +5,22 @@ BEGIN
     PERFORM tests.ok(
         (SELECT COUNT(*) FROM tests.before) = 14
         AND NOT EXISTS (
-            SELECT 1 FROM tests.before WHERE content IS DISTINCT FROM tests.fingerprint(name)
+            SELECT 1 FROM tests.before
+            WHERE name <> 'storage.buckets' AND content IS DISTINCT FROM tests.fingerprint(name)
         ),
         'no row in any table was changed, added or removed'
+    );
+    PERFORM tests.ok(
+        (SELECT COUNT(*) FROM storage.buckets) = (SELECT COUNT(*) FROM tests.buckets_before)
+        AND NOT EXISTS (
+            SELECT 1 FROM tests.buckets_before AS old JOIN storage.buckets AS new USING (id)
+            WHERE (old.name, old.public, old.file_size_limit) IS DISTINCT FROM (new.name, new.public, new.file_size_limit)
+               OR new.allowed_mime_types IS DISTINCT FROM CASE
+                    WHEN id = 'chat-attachments'
+                    THEN old.allowed_mime_types || ARRAY['audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac']
+                    ELSE old.allowed_mime_types END
+        ),
+        'the file folders are as they were, only the chat takes sound too'
     );
     PERFORM tests.ok(
         NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname LIKE 'Avatar owner %'),

@@ -553,6 +553,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         partnerOnline: _presence.partnerOnline,
         partnerOpenAt: _presence.partnerOpenAt,
         currentUserId: userId,
+        voiceEnabled: widget.features.isActive(AppFeature.voiceMessages),
       ),
       HomeTab.location => LocationScreen(
         key: ValueKey('location-$coupleId'),

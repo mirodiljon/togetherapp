@@ -6,6 +6,9 @@ import '../../core/theme/together_colors.dart';
 import '../../core/theme/together_typography.dart';
 import '../../core/widgets/person_avatar.dart';
 import 'chat_controller.dart';
+import 'voice/voice_player.dart';
+import 'voice/voice_recording.dart';
+import 'voice/voice_widgets.dart';
 
 const _maxBubbleWidth = 420.0;
 
@@ -16,9 +19,8 @@ String dayLabel(BuildContext context, DateTime day, {DateTime? now}) {
   final days = DateUtils.dateOnly(today).difference(date).inHours / 24;
   if (days.round() == 0) return tr(context, uz: 'Bugun', en: 'Today');
   if (days.round() == 1) return tr(context, uz: 'Kecha', en: 'Yesterday');
-  return DateFormat(
-    date.year == today.year ? 'dd.MM' : 'dd.MM.yyyy',
-  ).format(date);
+  return DateFormat(date.year == today.year ? 'dd.MM' : 'dd.MM.yyyy')
+      .format(date);
 }
 
 class ChatHeader extends StatelessWidget {
@@ -153,6 +155,8 @@ class ChatBubble extends StatelessWidget {
     required this.linkFor,
     required this.onActions,
     required this.onOpenImage,
+    required this.player,
+    required this.onPlay,
   });
 
   final ChatMessage message;
@@ -162,6 +166,8 @@ class ChatBubble extends StatelessWidget {
   final Future<String?> Function(String path) linkFor;
   final VoidCallback onActions;
   final ValueChanged<String> onOpenImage;
+  final VoicePlayer player;
+  final VoidCallback onPlay;
 
   @override
   Widget build(BuildContext context) {
@@ -206,6 +212,8 @@ class ChatBubble extends StatelessWidget {
                   child: Padding(
                     padding: message.isImage
                         ? const EdgeInsets.all(4)
+                        : message.isVoice
+                        ? const EdgeInsets.fromLTRB(8, 8, 14, 8)
                         : const EdgeInsets.fromLTRB(14, 10, 14, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
@@ -254,6 +262,14 @@ class ChatBubble extends StatelessWidget {
         onOpen: onOpenImage,
       );
     }
+    if (message.isVoice) {
+      return VoiceBubble(
+        message: message,
+        player: player,
+        foreground: foreground,
+        onPlay: onPlay,
+      );
+    }
     final text = message.text.isEmpty
         ? tr(
             context,
@@ -286,11 +302,7 @@ class ChatBubble extends StatelessWidget {
         ),
         if (isMine) ...[
           const SizedBox(width: 4),
-          _StateIcon(
-            message: message,
-            isDelivered: isDelivered,
-            color: color,
-          ),
+          _StateIcon(message: message, isDelivered: isDelivered, color: color),
         ],
       ],
     );
@@ -427,6 +439,10 @@ class ChatComposer extends StatelessWidget {
     required this.onChanged,
     required this.onSend,
     required this.onImage,
+    this.recording,
+    this.onRecord,
+    this.onDiscardVoice,
+    this.onSendVoice,
   });
 
   final TextEditingController controller;
@@ -434,6 +450,12 @@ class ChatComposer extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final VoidCallback onSend;
   final VoidCallback onImage;
+
+  /// Null when voice messages are switched off or the server has none.
+  final VoiceRecording? recording;
+  final VoidCallback? onRecord;
+  final VoidCallback? onDiscardVoice;
+  final VoidCallback? onSendVoice;
 
   @override
   Widget build(BuildContext context) {
@@ -445,62 +467,91 @@ class ChatComposer extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(top: BorderSide(color: scheme.outlineVariant)),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            IconButton(
-              onPressed: isUploading ? null : onImage,
-              icon: isUploading
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.image_outlined),
-              tooltip: tr(context, uz: 'Rasm yuborish', en: 'Send a photo'),
-            ),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                onChanged: onChanged,
-                minLines: 1,
-                maxLines: 5,
-                keyboardType: TextInputType.multiline,
-                textCapitalization: TextCapitalization.sentences,
-                style: TogetherTypography.bodyLarge.copyWith(
-                  color: scheme.onSurface,
-                ),
-                decoration: InputDecoration(
-                  hintText: tr(context, uz: 'Xabar yozing', en: 'Message'),
-                  isDense: true,
-                  filled: true,
-                  fillColor: scheme.surfaceContainerHighest,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    borderSide: BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
+        child: recording == null
+            ? _typing(context, scheme)
+            : ListenableBuilder(
+                listenable: recording!,
+                builder: (context, _) => recording!.state == VoiceState.idle
+                    ? _typing(context, scheme)
+                    : VoiceBar(
+                        recording: recording!,
+                        onDiscard: onDiscardVoice!,
+                        onSend: onSendVoice!,
+                      ),
               ),
-            ),
-            const SizedBox(width: 4),
-            ValueListenableBuilder(
-              valueListenable: controller,
-              builder: (context, value, _) => IconButton.filled(
-                onPressed: value.text.trim().isEmpty ? null : onSend,
-                icon: const Icon(Icons.send_rounded, size: 20),
-                tooltip: tr(context, uz: 'Yuborish', en: 'Send'),
-              ),
-            ),
-          ],
-        ),
       ),
+    );
+  }
+
+  Widget _typing(BuildContext context, ColorScheme scheme) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        IconButton(
+          onPressed: isUploading ? null : onImage,
+          icon: isUploading
+              ? const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.image_outlined),
+          tooltip: tr(context, uz: 'Rasm yuborish', en: 'Send a photo'),
+        ),
+        Expanded(
+          child: TextField(
+            controller: controller,
+            onChanged: onChanged,
+            minLines: 1,
+            maxLines: 5,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            style: TogetherTypography.bodyLarge.copyWith(
+              color: scheme.onSurface,
+            ),
+            decoration: InputDecoration(
+              hintText: tr(context, uz: 'Xabar yozing', en: 'Message'),
+              isDense: true,
+              filled: true,
+              fillColor: scheme.surfaceContainerHighest,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(22),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(22),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+        ValueListenableBuilder(
+          valueListenable: controller,
+          builder: (context, value, _) {
+            final empty = value.text.trim().isEmpty;
+            if (empty && recording != null) {
+              return IconButton.filled(
+                onPressed: onRecord,
+                icon: const Icon(Icons.mic_none_rounded, size: 22),
+                tooltip: tr(
+                  context,
+                  uz: 'Ovozli xabar yozish',
+                  en: 'Record a voice message',
+                ),
+              );
+            }
+            return IconButton.filled(
+              onPressed: empty ? null : onSend,
+              icon: const Icon(Icons.send_rounded, size: 20),
+              tooltip: tr(context, uz: 'Yuborish', en: 'Send'),
+            );
+          },
+        ),
+      ],
     );
   }
 }

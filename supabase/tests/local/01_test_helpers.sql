@@ -135,13 +135,15 @@ LANGUAGE sql STABLE AS $$
     WHERE schemaname = 'public' OR (schemaname, tablename) IN (('storage', 'objects'), ('storage', 'buckets'));
 $$;
 
+-- An empty new column does not count as a change.
 CREATE OR REPLACE FUNCTION tests.fingerprint(p_table TEXT) RETURNS TEXT
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
     v_result TEXT;
 BEGIN
     EXECUTE format(
-        'SELECT COUNT(*) || '':'' || COALESCE(md5(string_agg(t::TEXT, ''|'' ORDER BY t::TEXT)), '''') FROM %s AS t',
+        'SELECT COUNT(*) || '':'' || COALESCE(md5(string_agg(r, ''|'' ORDER BY r)), '''')
+         FROM (SELECT jsonb_strip_nulls(to_jsonb(t))::TEXT AS r FROM %s AS t) AS rows',
         p_table
     ) INTO v_result;
     RETURN v_result;

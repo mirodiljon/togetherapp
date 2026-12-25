@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:together/features/chat/chat_controller.dart';
+import 'package:together/features/chat/voice/voice_recording.dart';
 
 class FakeChatApi implements ChatApi, ChatConnection {
   static final noon = DateTime(2026, 12, 25, 12);
@@ -14,10 +15,12 @@ class FakeChatApi implements ChatApi, ChatConnection {
   bool failSends = false;
   bool failPages = false;
   bool failLinks = false;
+  bool failDownloads = false;
   bool refuseDeletes = false;
   bool echoSends = false;
   int markReadCalls = 0;
   int linkCalls = 0;
+  int downloads = 0;
   int _next = 0;
 
   ChatMessage store(
@@ -33,6 +36,26 @@ class FakeChatApi implements ChatApi, ChatConnection {
       createdAt: noon.subtract(Duration(minutes: minutesAgo)),
       text: text,
       isImportant: star,
+      isRead: read,
+    );
+    rows.add(message);
+    return message;
+  }
+
+  ChatMessage storeVoice({
+    required String from,
+    int seconds = 7,
+    int minutesAgo = 0,
+    bool read = false,
+  }) {
+    final id = 'row-${_next++}';
+    final message = ChatMessage(
+      id: id,
+      senderId: from,
+      createdAt: noon.subtract(Duration(minutes: minutesAgo)),
+      mediaType: 'audio',
+      mediaPath: '$id.m4a',
+      duration: Duration(seconds: seconds),
       isRead: read,
     );
     rows.add(message);
@@ -76,6 +99,32 @@ class FakeChatApi implements ChatApi, ChatConnection {
     sent.add(text);
     rows.add(message);
     return message;
+  }
+
+  @override
+  Future<ChatMessage> sendVoice(VoiceNote note) async {
+    if (failSends) throw StateError('not sent');
+    final id = 'row-${_next++}';
+    final message = ChatMessage(
+      id: id,
+      senderId: 'me',
+      createdAt: noon.add(Duration(seconds: _next)),
+      mediaType: 'audio',
+      mediaPath: '$id.m4a',
+      duration: note.duration,
+    );
+    if (echoSends) events.onMessage(message);
+    await sendGate?.future;
+    sent.add('voice ${note.duration.inSeconds}');
+    rows.add(message);
+    return message;
+  }
+
+  @override
+  Future<Uint8List> download(String path) async {
+    downloads++;
+    if (failDownloads) throw StateError('no file');
+    return Uint8List.fromList(path.codeUnits);
   }
 
   @override

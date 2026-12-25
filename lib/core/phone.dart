@@ -8,6 +8,9 @@ abstract final class Phone {
   /// Two double beats, like a heart.
   static Future<void> heartbeat() => _call('heartbeat');
 
+  /// Keeps the screen on, for as long as something is recorded or played.
+  static Future<void> keepAwake(bool awake) => _call('keepAwake', awake);
+
   /// Leaves Android what it needs to tell about news while the app is closed.
   static Future<void> startClosedAppNews(String plan) =>
       _call('startClosedAppNews', plan);

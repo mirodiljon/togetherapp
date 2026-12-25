@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/couple_changes.dart';
 import '../../core/media_files.dart';
 import 'chat_controller.dart';
+import 'voice/voice_recording.dart';
 
 class SupabaseChatApi implements ChatApi {
   SupabaseChatApi(this._client, {required this.coupleId, required this.userId});
@@ -69,7 +70,21 @@ class SupabaseChatApi implements ChatApi {
       _insert({'content': text, 'media_type': 'text'});
 
   @override
-  Future<ChatMessage> sendImage(Uint8List bytes, String fileName) async {
+  Future<ChatMessage> sendImage(Uint8List bytes, String fileName) =>
+      _insertWithFile(bytes, fileName, {'media_type': 'image'});
+
+  @override
+  Future<ChatMessage> sendVoice(VoiceNote note) => _insertWithFile(
+    note.bytes,
+    'voice.m4a',
+    {'media_type': 'audio', 'media_duration_ms': note.duration.inMilliseconds},
+  );
+
+  Future<ChatMessage> _insertWithFile(
+    Uint8List bytes,
+    String fileName,
+    Map<String, dynamic> values,
+  ) async {
     final target = coupleMediaTarget(
       coupleId: coupleId,
       userId: userId,
@@ -84,7 +99,7 @@ class SupabaseChatApi implements ChatApi {
           fileOptions: FileOptions(contentType: target.contentType),
         );
     try {
-      return await _insert({'media_type': 'image', 'media_url': target.path});
+      return await _insert({...values, 'media_url': target.path});
     } catch (_) {
       await _removeFile(target.path);
       rethrow;
@@ -130,6 +145,10 @@ class SupabaseChatApi implements ChatApi {
   @override
   Future<String> signedUrl(String path) =>
       _client.storage.from(_bucket).createSignedUrl(path, 3600);
+
+  @override
+  Future<Uint8List> download(String path) =>
+      _client.storage.from(_bucket).download(path);
 }
 
 class _SupabaseChatConnection implements ChatConnection {

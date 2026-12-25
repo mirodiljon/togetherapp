@@ -44,3 +44,4 @@ $$;
 -- What every table holds before the new migrations run.
 CREATE TABLE tests.before AS
 SELECT t.name, tests.fingerprint(t.name) AS content FROM tests.data_tables() AS t(name);
+CREATE TABLE tests.buckets_before AS SELECT * FROM storage.buckets;
