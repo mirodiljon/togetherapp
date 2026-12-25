@@ -44,8 +44,10 @@ BEGIN
             JOIN pg_namespace n ON n.oid = p.pronamespace
             WHERE n.nspname = 'public'
               AND has_function_privilege('anon', p.oid, 'EXECUTE')
+              -- It needs the phone's own key and tells only counts.
+              AND p.proname <> 'check_notifications'
         ),
-        'a visitor cannot call any function'
+        'a visitor cannot call any function but the one for closed phones'
     );
     PERFORM tests.ok(
         NOT EXISTS (

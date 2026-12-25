@@ -7,6 +7,7 @@ import '../../core/app_errors.dart';
 import '../../core/features.dart';
 import '../../core/locale_controller.dart';
 import '../../core/localization.dart';
+import '../../core/phone.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/empty_state_widget.dart';
 import '../location/location_screen.dart';
@@ -18,6 +19,8 @@ import '../chat/together_v3_chat.dart';
 import '../home/together_v3_home.dart';
 import '../memories/together_v3_memories.dart';
 import '../notifications/app_notifications_controller.dart';
+import '../notifications/closed_app_news.dart';
+import '../notifications/closed_news_card.dart';
 import '../notifications/notifications_screen.dart';
 import '../pairing/pair_disconnect.dart';
 import '../pairing/pairing_api.dart';
@@ -72,7 +75,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     canShow: () => mounted && _isResumed && _session.isPaired,
     show: () => showHeartMoment(context, partnerName: _partnerName(context)),
   );
+  late final ClosedAppNews _closedNews = ClosedAppNews(
+    SupabaseClosedNewsApi(widget.client),
+  );
   bool _isResumed = true;
+
+  /// The notification the person tapped, until the pair is loaded.
+  AppNotificationKind? _tapped;
 
   HomeTab _tab = HomeTab.home;
 
@@ -88,6 +97,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _session.addListener(_onSession);
     widget.features.addListener(_onFeatures);
+    _extras.onDates = _updateClosedNews;
     _notifications.onNews = _extras.onNews;
     _notifications.addListener(_hearts.check);
     _onFeatures();
@@ -96,6 +106,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final userId = _session.userId;
     if (userId != null) _notifications.start(userId);
     _presence.resume();
+    unawaited(_takeTapped());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The words of a notification follow the app's language.
+    Localizations.localeOf(context);
+    _updateClosedNews();
   }
 
   @override
@@ -118,6 +137,53 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
     _extras.update(coupleId: _session.coupleId, userId: _session.userId);
     _hearts.check();
+    _updateClosedNews();
+    _openTapped();
+  }
+
+  /// Tells Android what to look for while the app is closed.
+  void _updateClosedNews() {
+    // Until these are known, what Android already has stays as it is.
+    if (!mounted || _session.isLoading || _session.error != null) return;
+    final features = widget.features;
+    final userId = _session.userId;
+    final dates = _extras.dates;
+    if (userId == null ||
+        _session.coupleId == null ||
+        !features.isActive(AppFeature.closedNotifications)) {
+      unawaited(_closedNews.update(null));
+      return;
+    }
+    if (dates != null && !dates.isLoaded) return;
+    unawaited(
+      _closedNews.update(
+        ClosedNewsPlan(
+          userId: userId,
+          kinds: {
+            AppNotificationKind.message,
+            AppNotificationKind.diary,
+            for (final MapEntry(key: feature, value: kind) in _kindOf.entries)
+              if (features.isActive(feature)) kind,
+          },
+          languageCode: Localizations.localeOf(context).languageCode,
+          dates: dates?.items.toList() ?? const [],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _takeTapped() async {
+    final name = await Phone.takeOpened();
+    if (name == null || !mounted) return;
+    _tapped = AppNotificationKind.parse(name);
+    _openTapped();
+  }
+
+  void _openTapped() {
+    final kind = _tapped;
+    if (kind == null || _session.isLoading || _session.coupleId == null) return;
+    _tapped = null;
+    _openKind(kind);
   }
 
   static const _kindOf = {
@@ -133,6 +199,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       for (final MapEntry(key: feature, value: kind) in _kindOf.entries)
         if (!widget.features.isActive(feature)) kind,
     });
+    _updateClosedNews();
   }
 
   @override
@@ -146,6 +213,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         unawaited(_notifications.reload());
         unawaited(_session.refresh());
         unawaited(_extras.reload());
+        _updateClosedNews();
+        unawaited(_takeTapped());
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
         _isResumed = false;
@@ -265,8 +334,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
     if (sure != true || !mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
-    // Both need the session, so they come before the sign-out itself.
+    // These need the session, so they come before the sign-out itself.
     await _stopLocation();
+    await _closedNews.update(null);
     _presence.pause();
     try {
       await widget.client.auth.signOut();
@@ -281,25 +351,27 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       (_) => NotificationsScreen(
         controller: _notifications,
         partnerName: _session.partnerName,
-        onOpen: (kind) {
-          Navigator.of(context).popUntil((route) => route.isFirst);
-          switch (kind) {
-            case AppNotificationKind.message:
-              _select(HomeTab.chat);
-            case AppNotificationKind.diary:
-              _openDiary(DiaryTab.shared);
-            case AppNotificationKind.question:
-              _openDailyQuestion();
-            case AppNotificationKind.date:
-              _openDates();
-            case AppNotificationKind.thinking:
-            case AppNotificationKind.wish:
-            case AppNotificationKind.other:
-              _select(HomeTab.home);
-          }
-        },
+        onOpen: _openKind,
       ),
     );
+  }
+
+  void _openKind(AppNotificationKind kind) {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    switch (kind) {
+      case AppNotificationKind.message:
+        _select(HomeTab.chat);
+      case AppNotificationKind.diary:
+        _openDiary(DiaryTab.shared);
+      case AppNotificationKind.question:
+        _openDailyQuestion();
+      case AppNotificationKind.date:
+        _openDates();
+      case AppNotificationKind.thinking:
+      case AppNotificationKind.wish:
+      case AppNotificationKind.other:
+        _select(HomeTab.home);
+    }
   }
 
   void _openDailyQuestion() {
@@ -416,6 +488,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         onNotes: () => _openDiary(DiaryTab.private),
         onLocation: () => _select(HomeTab.location),
         cards: [
+          if (_session.isPaired && ClosedNewsCard.isNeeded(widget.features))
+            ClosedNewsCard(features: widget.features),
           if (_extras.canSendThinking)
             ThinkingButton(
               partnerName: partnerName,

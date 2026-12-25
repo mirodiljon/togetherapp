@@ -1,5 +1,6 @@
 package com.example.together
 
+import android.app.Activity
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
@@ -9,29 +10,42 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
 /** The few things the app needs from Android that Flutter has no call for. */
-class PhoneChannel(private val context: Context, messenger: BinaryMessenger) {
+class PhoneChannel(private val activity: Activity, messenger: BinaryMessenger) {
+    private val context: Context = activity.applicationContext
+
     init {
         MethodChannel(messenger, "together/phone").setMethodCallHandler { call, result ->
-            when (call.method) {
-                "heartbeat" -> {
-                    heartbeat()
-                    result.success(null)
+            try {
+                when (call.method) {
+                    "heartbeat" -> result.success(heartbeat())
+                    "startClosedAppNews" ->
+                        result.success(ClosedAppNews.start(context, call.arguments as String))
+                    "stopClosedAppNews" -> result.success(ClosedAppNews.stop(context))
+                    "takeOpened" -> result.success(takeOpened())
+                    else -> result.notImplemented()
                 }
-                else -> result.notImplemented()
+            } catch (error: Exception) {
+                result.error("phone", error.javaClass.simpleName, null)
             }
         }
+    }
+
+    /** What the person tapped to get here, once. Null when they just opened the app. */
+    private fun takeOpened(): String? {
+        ClosedAppNews.clear(context)
+        val open = activity.intent?.getStringExtra(ClosedAppNews.OPEN)
+        activity.intent?.removeExtra(ClosedAppNews.OPEN)
+        return open
     }
 
     private fun heartbeat() {
         val vibrator = vibrator() ?: return
         if (!vibrator.hasVibrator()) return
-        // Wait, beat, wait, beat: twice, and no repeat.
-        val beats = longArrayOf(0, 70, 110, 110, 420, 70, 110, 110)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(beats, -1))
+            vibrator.vibrate(VibrationEffect.createWaveform(HEARTBEAT, -1))
         } else {
             @Suppress("DEPRECATION")
-            vibrator.vibrate(beats, -1)
+            vibrator.vibrate(HEARTBEAT, -1)
         }
     }
 
@@ -42,4 +56,9 @@ class PhoneChannel(private val context: Context, messenger: BinaryMessenger) {
             @Suppress("DEPRECATION")
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
+
+    companion object {
+        /** Wait, beat, wait, beat: twice. */
+        val HEARTBEAT = longArrayOf(0, 70, 110, 110, 420, 70, 110, 110)
+    }
 }

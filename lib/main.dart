@@ -14,6 +14,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/location/location_sharing_service.dart';
+import 'features/notifications/closed_app_news.dart';
 import 'features/shell/home_shell.dart';
 import 'welcome_screen.dart';
 
@@ -137,6 +138,8 @@ class _AuthGateState extends State<AuthGate> {
     }
     // A token refresh once an hour is no reason to rebuild anything.
     if (!recovering && state.session?.user.id == _session?.user.id) return;
+    // Also when the server ended the session: nobody is signed in to be told.
+    if (state.session == null) unawaited(ClosedAppNews.forgetPhone());
     setState(() {
       _session = state.session;
       if (recovering) _choosingPassword = true;
@@ -147,9 +150,8 @@ class _AuthGateState extends State<AuthGate> {
   /// An email link that is too old arrives here.
   void _onAuthError(Object error) {
     if (!mounted || isNetworkError(error)) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(friendlyError(context, error))),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(friendlyError(context, error))));
   }
 
   void _openAuth({required bool register}) {

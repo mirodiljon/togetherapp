@@ -21,6 +21,9 @@ class CoupleExtras {
   DatesController? _dates;
   bool _thinking = false;
 
+  /// Called when the dates have changed.
+  VoidCallback? onDates;
+
   DailyQuestionController? get daily => _daily;
   DatesController? get dates => _dates;
 
@@ -47,9 +50,12 @@ class CoupleExtras {
     _dates = _keep(
       _dates,
       wanted(AppFeature.importantDates),
-      () => DatesController(
-        supabaseDates(_client, coupleId: coupleId!, userId: userId!),
-      )..start(),
+      () =>
+          DatesController(
+              supabaseDates(_client, coupleId: coupleId!, userId: userId!),
+            )
+            ..addListener(() => onDates?.call())
+            ..start(),
     );
     _thinking = wanted(AppFeature.thinkingOfYou);
   }

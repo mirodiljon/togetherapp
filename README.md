@@ -47,9 +47,12 @@ ko‘rinadi (`supabase/README.md`ga qarang):
   yozganingizdan keyin ochiladi, buni bazaning o‘zi nazorat qiladi
 - Muhim sanalar: tug‘ilgan kun, yillik va boshqa kunlargacha necha kun qolgani
 - “Seni o‘yladim”: bir bosishda juftingizning telefoni yurak urgandek titraydi
+- Ilova yopiq paytdagi bildirishnoma: Android taxminan har 15 daqiqada bazadan
+  faqat yangiliklar sonini so‘raydi, telefon uzoq tegilmasa kamroq. Xabar matni
+  va ismlar bildirishnomada ko‘rinmaydi. Boshida o‘chiq turadi
 
-Fon rejimidagi push bildirishnomalar (FCM/APNs) hali yo‘q; hozirgi bildirishnoma
-oqimi ilova ochiq paytdagi Realtime va UI bilan cheklangan. Presence taxminiy:
+Bir zumda keladigan push bildirishnoma (FCM) hali yo‘q, u bepul Firebase
+loyihasini talab qiladi. Presence taxminiy:
 ilova to‘satdan to‘xtasa yoki aloqa uzilsa, holat 75 soniyadan keyin offline
 deb qaraladi.
 

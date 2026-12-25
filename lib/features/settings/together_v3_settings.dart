@@ -9,6 +9,7 @@ import '../../core/theme/together_colors.dart';
 import '../../core/theme/together_glass.dart';
 import '../../core/theme/together_typography.dart';
 import '../../core/widgets/glass_card.dart';
+import '../notifications/closed_news_card.dart';
 
 class SettingsV3Screen extends StatelessWidget {
   const SettingsV3Screen({
@@ -172,9 +173,11 @@ class SettingsV3Screen extends StatelessWidget {
         child: Text(
           tr(
             context,
-            uz: 'O‘chirgich faqat shu telefonga ta’sir qiladi. Saqlangan '
+            uz:
+                'O‘chirgich faqat shu telefonga ta’sir qiladi. Saqlangan '
                 'narsalar o‘chmaydi, qayta yoqsangiz joyida turadi.',
-            en: 'A switch only affects this phone. Nothing saved is deleted: '
+            en:
+                'A switch only affects this phone. Nothing saved is deleted: '
                 'it is there again when you switch it back on.',
           ),
           style: Theme.of(context).textTheme.bodySmall,
@@ -187,6 +190,7 @@ class SettingsV3Screen extends StatelessWidget {
     AppFeature.dailyQuestion,
     AppFeature.importantDates,
     AppFeature.thinkingOfYou,
+    AppFeature.closedNotifications,
   ];
 
   List<Widget> _privacy(BuildContext context) {
@@ -200,9 +204,11 @@ class SettingsV3Screen extends StatelessWidget {
             title: tr(context, uz: 'Joylashuvni ulashish', en: 'Location'),
             subtitle: tr(
               context,
-              uz: 'O‘zingiz yoqasiz va istalgan payt o‘chirasiz. Yoqilganda '
+              uz:
+                  'O‘zingiz yoqasiz va istalgan payt o‘chirasiz. Yoqilganda '
                   'doimiy bildirishnoma turadi.',
-              en: 'You turn it on, and off at any time. While it is on, a '
+              en:
+                  'You turn it on, and off at any time. While it is on, a '
                   'notification stays visible.',
             ),
             trailing: const Icon(Icons.chevron_right_rounded),
@@ -217,22 +223,36 @@ class SettingsV3Screen extends StatelessWidget {
           ),
           subtitle: tr(
             context,
-            uz: 'Suhbat, xotira va kundalik yozuvlarini faqat siz va juftingiz '
+            uz:
+                'Suhbat, xotira va kundalik yozuvlarini faqat siz va juftingiz '
                 'ochadi. Shaxsiy qaydlaringizni juftingiz ham ko‘rmaydi.',
-            en: 'Only you and your partner open the chat, memories and diary. '
+            en:
+                'Only you and your partner open the chat, memories and diary. '
                 'Your private notes are not shown to your partner.',
           ),
         ),
         _SettingsItem(
           icon: Icons.notifications_none_rounded,
           title: tr(context, uz: 'Bildirishnomalar', en: 'Notifications'),
-          subtitle: tr(
-            context,
-            uz: 'Yangi xabar va kundalik yozuvlari ilova ichida ko‘rinadi. '
-                'Ilova yopiq paytda bildirishnoma kelmaydi.',
-            en: 'New messages and diary entries show inside the app. Nothing '
-                'arrives while the app is closed.',
-          ),
+          subtitle: features.isActive(AppFeature.closedNotifications)
+              ? tr(
+                  context,
+                  uz:
+                      'Ilova yopiq paytda ham keladi. Unda faqat nechta '
+                      'yangilik borligi yoziladi, xabar matni ko‘rinmaydi.',
+                  en:
+                      'They arrive while the app is closed too. They only say '
+                      'how much is new, never what a message says.',
+                )
+              : tr(
+                  context,
+                  uz:
+                      'Yangi xabar va kundalik yozuvlari ilova ichida '
+                      'ko‘rinadi. Ilova yopiq paytda bildirishnoma kelmaydi.',
+                  en:
+                      'New messages and diary entries show inside the app. '
+                      'Nothing arrives while the app is closed.',
+                ),
         ),
       ],
     );
@@ -258,7 +278,11 @@ class SettingsV3Screen extends StatelessWidget {
         else
           _SettingsItem(
             icon: Icons.favorite_outline_rounded,
-            title: tr(context, uz: 'Juftingizni ulash', en: 'Connect a partner'),
+            title: tr(
+              context,
+              uz: 'Juftingizni ulash',
+              en: 'Connect a partner',
+            ),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: onPairing,
           ),
@@ -273,10 +297,7 @@ class SettingsV3Screen extends StatelessWidget {
 }
 
 class _SettingsSection extends StatelessWidget {
-  const _SettingsSection({
-    required this.title,
-    required this.icon,
-  });
+  const _SettingsSection({required this.title, required this.icon});
 
   final String title;
   final IconData icon;
@@ -301,7 +322,9 @@ class _SettingsSection extends StatelessWidget {
           Text(
             title,
             style: TogetherTypography.titleSmall.copyWith(
-              color: isDark ? TogetherColors.darkText : TogetherColors.lightText,
+              color: isDark
+                  ? TogetherColors.darkText
+                  : TogetherColors.lightText,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -329,8 +352,9 @@ class _SettingsItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor =
-        isDark ? TogetherColors.darkText : TogetherColors.lightText;
+    final textColor = isDark
+        ? TogetherColors.darkText
+        : TogetherColors.lightText;
     final secondary = isDark
         ? TogetherColors.darkTextSecondary
         : TogetherColors.lightTextSecondary;
@@ -345,8 +369,7 @@ class _SettingsItem extends StatelessWidget {
             height: 40,
             decoration: BoxDecoration(
               color: effectiveIconColor.withValues(alpha: 0.12),
-              borderRadius:
-                  BorderRadius.circular(TogetherGlass.radiusSmall),
+              borderRadius: BorderRadius.circular(TogetherGlass.radiusSmall),
             ),
             child: Icon(icon, size: 20, color: effectiveIconColor),
           ),
@@ -357,24 +380,23 @@ class _SettingsItem extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: TogetherTypography.titleSmall
-                      .copyWith(color: textColor),
+                  style: TogetherTypography.titleSmall.copyWith(
+                    color: textColor,
+                  ),
                 ),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
                   Text(
                     subtitle!,
-                    style: TogetherTypography.bodySmall
-                        .copyWith(color: secondary),
+                    style: TogetherTypography.bodySmall.copyWith(
+                      color: secondary,
+                    ),
                   ),
                 ],
               ],
             ),
           ),
-          if (trailing != null) ...[
-            const SizedBox(width: 12),
-            trailing!,
-          ],
+          if (trailing != null) ...[const SizedBox(width: 12), trailing!],
         ],
       ),
     );
@@ -423,7 +445,9 @@ class _FeatureItem extends StatelessWidget {
         trailing: Switch(
           value: available && features.isOn(feature),
           onChanged: available
-              ? (value) => features.setOn(feature, value)
+              ? (value) => feature == AppFeature.closedNotifications
+                    ? switchClosedNotifications(context, features, on: value)
+                    : features.setOn(feature, value)
               : null,
         ),
       ),
@@ -437,9 +461,11 @@ class _FeatureItem extends StatelessWidget {
           tr(context, uz: 'Kun savoli', en: 'Question of the day'),
           tr(
             context,
-            uz: 'Har kuni bitta savol. Javoblar ikkovingiz ham yozgach '
+            uz:
+                'Har kuni bitta savol. Javoblar ikkovingiz ham yozgach '
                 'ochiladi.',
-            en: 'One question a day. The answers open once both of you have '
+            en:
+                'One question a day. The answers open once both of you have '
                 'written.',
           ),
         ),
@@ -457,10 +483,31 @@ class _FeatureItem extends StatelessWidget {
           tr(context, uz: 'Seni o‘yladim', en: 'Thinking of you'),
           tr(
             context,
-            uz: 'Bir bosishda juftingizning telefoni titraydi. '
+            uz:
+                'Bir bosishda juftingizning telefoni titraydi. '
                 'O‘chirsangiz, undan kelgani ham ko‘rinmaydi.',
-            en: 'One tap makes your partner’s phone vibrate. Switched off, '
+            en:
+                'One tap makes your partner’s phone vibrate. Switched off, '
                 'theirs don’t show here either.',
+          ),
+        ),
+        AppFeature.closedNotifications => (
+          Icons.notifications_active_outlined,
+          tr(
+            context,
+            uz: 'Ilova yopiq paytda bildirishnoma',
+            en: 'Notifications while the app is closed',
+          ),
+          tr(
+            context,
+            uz:
+                'Yangiliklarni telefon taxminan har 15 daqiqada tekshiradi, '
+                'uzoq tegilmasa kamroq. Muhim sanani bir kun oldin va o‘sha '
+                'kuni eslatadi.',
+            en:
+                'The phone looks for news about every 15 minutes, less often '
+                'when it lies untouched. It also reminds you of a date the day '
+                'before and on the day.',
           ),
         ),
         _ => (Icons.extension_outlined, feature.name, ''),
@@ -483,8 +530,9 @@ class _ChoiceItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor =
-        isDark ? TogetherColors.darkText : TogetherColors.lightText;
+    final textColor = isDark
+        ? TogetherColors.darkText
+        : TogetherColors.lightText;
     final borderColor = isDark
         ? TogetherColors.darkBorderStrong
         : TogetherColors.lightBorderStrong;
@@ -508,8 +556,9 @@ class _ChoiceItem extends StatelessWidget {
                   height: 40,
                   decoration: BoxDecoration(
                     color: TogetherColors.primary.withValues(alpha: 0.12),
-                    borderRadius:
-                        BorderRadius.circular(TogetherGlass.radiusSmall),
+                    borderRadius: BorderRadius.circular(
+                      TogetherGlass.radiusSmall,
+                    ),
                   ),
                   child: Icon(icon, size: 20, color: TogetherColors.primary),
                 ),
@@ -517,8 +566,9 @@ class _ChoiceItem extends StatelessWidget {
                 Expanded(
                   child: Text(
                     title,
-                    style: TogetherTypography.titleSmall
-                        .copyWith(color: textColor),
+                    style: TogetherTypography.titleSmall.copyWith(
+                      color: textColor,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -531,18 +581,12 @@ class _ChoiceItem extends StatelessWidget {
                         ? TogetherColors.primary
                         : Colors.transparent,
                     border: Border.all(
-                      color: isSelected
-                          ? TogetherColors.primary
-                          : borderColor,
+                      color: isSelected ? TogetherColors.primary : borderColor,
                       width: 2,
                     ),
                   ),
                   child: isSelected
-                      ? const Icon(
-                          Icons.check,
-                          size: 14,
-                          color: Colors.white,
-                        )
+                      ? const Icon(Icons.check, size: 14, color: Colors.white)
                       : null,
                 ),
               ],

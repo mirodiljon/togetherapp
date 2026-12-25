@@ -38,6 +38,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Keeps the Android build parts between runs: faster, and the servers
+          # they come from don't turn a run away for asking too often.
+          cache: gradle
 
       - name: Install Flutter
         run: |

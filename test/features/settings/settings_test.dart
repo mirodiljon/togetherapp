@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:together/core/app_version.dart';
@@ -105,6 +106,45 @@ void main() {
     final next = FeaturesController();
     await next.initialize();
     expect(next.isOn(AppFeature.dailyQuestion), isFalse);
+  });
+
+  testWidgets('closed-app notifications wait for Android to allow them', (
+    tester,
+  ) async {
+    useSmallPhone(tester);
+    var allowed = false;
+    const permission = MethodChannel('flutter_foreground_task/methods');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      permission,
+      (call) async => allowed ? 0 : 1,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(permission, null));
+    await features.refresh(() async => {'closed_notifications'});
+    await tester.pumpWidget(screen());
+
+    const title = 'Ilova yopiq paytda bildirishnoma';
+    await tester.scrollUntilVisible(
+      find.text(title),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    final toggle = find.descendant(
+      of: find.ancestor(
+        of: find.text(title),
+        matching: find.byType(MergeSemantics),
+      ),
+      matching: find.byType(Switch),
+    );
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(features.isActive(AppFeature.closedNotifications), isFalse);
+
+    allowed = true;
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(features.isActive(AppFeature.closedNotifications), isTrue);
   });
 
   testWidgets('a part the server lacks says so and cannot be switched', (
