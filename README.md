@@ -34,9 +34,9 @@ va rozilikka asoslangan joylashuv ulashishni ko‘zda tutadi.
 - Joylashuvni foydalanuvchining aniq roziligi bilan ulashish
 - Eskirgan joylashuvni alohida ko‘rsatish
 - Android’da joylashuv ulashilayotganda doimiy bildirishnoma
-- O‘zbekcha interfeys, yorug‘/qorong‘i mavzu va asosiy bo‘limlar orasida
-  navigatsiya
-- O‘zbekcha/inglizcha tilni tanlash va qurilmada saqlash
+- Joylashuv har safar ko‘pi bilan 1 soatga ulashiladi, keyin o‘zi to‘xtaydi
+- O‘zbekcha va inglizcha interfeys; yorug‘, qorong‘i yoki telefon sozlamasiga
+  mos mavzu
 - Qurilmada saqlanadigan shaxsiy qaydlar
 
 Fon rejimidagi push bildirishnomalar (FCM/APNs) hali yo‘q; hozirgi bildirishnoma
@@ -62,27 +62,30 @@ deb qaraladi.
 - Joylashuv faqat ochiq rozilik bilan ulashiladi
 - Har bir foydalanuvchi o‘z joylashuv ulashishini to‘xtata oladi
 - Yashirin kuzatuv yo‘q
-- Fon rejimida joylashuv faqat Android’ning “Allow all the time” ruxsati
-  berilgandan keyin ishlaydi
+- Joylashuv “Ilova ishlatilayotganda” ruxsati bilan ishlaydi; “Doim ruxsat
+  berish” so‘ralmaydi
 - Ikki daqiqadan eski koordinata LIVE deb ko‘rsatilmaydi
 - Qurilma o‘chsa, internet uzilsa, ilova majburan to‘xtatilsa yoki ruxsat
   bekor qilinsa, yangilanishlar to‘xtashi mumkin
 
 ## Joylashuv va backend sozlamalari
 
-Kanonik yangi backend sxemasi
-`supabase/migrations/20261105160000_together_backend_baseline.sql` faylida.
-Arxivlangan migratsiyalar yoki eski qo‘lda bajariladigan SQL skriptlarini
-qo‘llamang. Joylashuvni ulashish foydalanuvchi tomonidan aniq boshlanadi va
-istalgan payt to‘xtatilishi mumkin. Android ko‘rinadigan foreground service’dan
-foydalanadi; web’da ulashish faqat sahifa ochiq va ruxsat mavjud paytda davom
-etadi.
+Baza sxemasi, uning testlari va jonli loyihaga qo‘llash tartibi
+[supabase/README.md](supabase/README.md) faylida. Arxivlangan migratsiyalar yoki
+eski qo‘lda bajariladigan SQL skriptlarini qo‘llamang.
 
-Production Supabase loyihasida baseline hali qo‘llanmagan va mavjud ma’lumot
-bor. Hozir provider backup/PITR ham yo‘q; remote sxemani dump qilish ham
-Docker vositasi bo‘lmagani sabab amalga oshmadi. Backup va sxema
-tasdiqlanmaguncha production reset/migration qilmang. Bosqichlar
-[deploy qo‘llanmasida](docs/deployment_guide.md) berilgan.
+Jonli bazada haqiqiy ma’lumot bor: uni reset qilmang. Ilova jonli bazaning
+hozirgi holati bilan ishlaydi, yangi migratsiyalar shart emas.
+
+Joylashuvni ulashishni foydalanuvchining o‘zi boshlaydi va istalgan payt
+to‘xtata oladi. Android’da ulashish davomida doimiy bildirishnoma ko‘rinadi;
+web’da ulashish faqat sahifa ochiq paytda davom etadi.
+
+Baza manzili kodda, ochiq (publishable) kaliti esa yig‘ish paytida beriladi:
+
+```bash
+flutter run --dart-define=PRODUCTION_SUPABASE_KEY=<publishable kalit>
+```
 
 Xotiralar private Supabase Storage bucket’da saqlanadi. Ilova ommaviy URL emas,
 xususiy fayl yo‘lini saqlaydi va qisqa muddatli signed URL oladi. “Eslatmalar”
@@ -92,7 +95,8 @@ sinxronlanmaydi.
 Juftlikni uzish uchun ikkala foydalanuvchining alohida tasdig‘i kerak.
 Storage fayllarini ham tozalash uchun `couple-storage-cleanup` Edge Function
 va Database Webhook deploy/sozlanishi shart; aks holda xususiy fayllar
-saqlanib qolishi mumkin.
+saqlanib qoladi va ikkala odam ham qayta juftlana olmaydi. Tartibi
+[supabase/README.md](supabase/README.md) faylida.
 
 Xarita Google Maps’dan foydalanadi. Google Maps Platform’da Android uchun
 **Maps SDK for Android**, web uchun **Maps JavaScript API** yoqilib, API key’lar
@@ -100,14 +104,15 @@ ilova imzosi va ruxsat etilgan web manzillar bilan cheklanishi kerak.
 
 - Android: `GOOGLE_MAPS_API_KEY=your-key` ni `android/local.properties` ga
   qo‘shing.
-- Web: `web/index.html` ichidagi `YOUR_GOOGLE_MAPS_API_KEY` qiymatini
+- Web: `web/index.html` ichidagi `__GOOGLE_MAPS_API_KEY_PLACEHOLDER__` qiymatini
   almashtirib, ilovani
   `--dart-define=GOOGLE_MAPS_API_KEY=your-key` bilan ishga tushiring.
 
 Google Maps Platform billing hisobini talab qiladi. Oylik bepul foydalanish
 chegarasi bo‘lishi mumkin, ammo undan oshgan xarajat olinadi. Yoqishdan oldin
 joriy narxlarni tekshirib, budjet ogohlantirishlarini sozlang. API key
-bo‘lmasa ilova quriladi, lekin xarita qatlamlari ko‘rinmaydi.
+bo‘lmasa ilova xarita o‘rniga ikkovingizning holatingizni, oradagi masofani va
+telefondagi xaritani ochadigan tugmani ko‘rsatadi.
 
 Planshetda USB debugging’ni yoqib `flutter run -d <device-id>` buyrug‘ini
 ishlating. Chrome’da quyidagi buyruqdan foydalaning; web geolocation uchun
@@ -143,6 +148,22 @@ Testlarni bajaring:
 ```bash
 flutter test
 ```
+
+Baza testlari (faqat PostgreSQL kerak, jonli bazaga ulanmaydi):
+
+```bash
+bash supabase/tests/local/run_local.sh
+```
+
+## Sinov APK’si
+
+`claude/` bilan boshlanadigan tarmoqqa har bir push’da GitHub Actions kodni
+tekshiradi va sinov APK’sini yig‘adi (`.github/workflows/android-apk.yml`). Commit
+matnida `[test-release]` bo‘lsa, APK shu repository’ning sinov versiyalariga
+(pre-release) ham qo‘yiladi.
+
+Sinov APK’si boshqa kalit bilan imzolangan. Telefonda boshqa joyda yig‘ilgan
+Together bo‘lsa, avval uni o‘chiring.
 
 ## Ishlash tamoyillari
 

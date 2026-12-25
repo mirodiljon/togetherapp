@@ -1,5 +1,9 @@
 # Supabase deploy qo‘llanmasi (Windows PowerShell)
 
+> **2026-yil 25-dekabr:** quyidagi matn noyabrdagi holatni aytadi. Jonli baza
+> endi o‘qib chiqilgan va `supabase/migrations/20261105180000_live_baseline.sql`
+> faylida yozilgan. Amaldagi tartib: [supabase/README.md](../supabase/README.md).
+
 ## Hozirgi production holati
 
 Ulangan loyiha ref’i `nthwhpkeoexepzcvvlki`, muhiti `production`. Baseline

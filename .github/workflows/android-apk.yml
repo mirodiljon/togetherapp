@@ -1,5 +1,8 @@
-# Checks the app and builds an Android APK that can be installed for testing.
+# Checks the app and builds Android APKs that can be installed for testing.
 # It never publishes to a store and uses no secrets.
+#
+# When the newest commit message contains [test-release], the APKs are also put on
+# a pre-release of this repository, so a phone can download them with one link.
 name: Android APK
 
 on:
@@ -17,6 +20,10 @@ concurrency:
 env:
   FLUTTER_VERSION: 3.47.9
   FLUTTER_SHA256: 25ed8c3c29d51a7353f2a944310b478af8214920639524b19c50a19e6c044c5a
+  # Supabase's publishable key. It is made to be inside apps, so it is no secret:
+  # Row Level Security decides what a person may read. Never put a secret or
+  # service_role key here.
+  SUPABASE_PUBLISHABLE_KEY: sb_publishable_594r2otVvxWvYPpIkzZW2g_5Ouar_Cg
 
 jobs:
   build:
@@ -67,21 +74,72 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000
           fi
 
-      - name: Build
-        run: flutter build apk --release
-
-      - name: Describe the APK
+      # A release build needs android/key.properties. The passwords are those of
+      # Android's well-known debug key and protect nothing.
+      - name: Sign with the debug key
         run: |
-          apk=build/app/outputs/flutter-apk/app-release.apk
+          {
+            echo "storeFile=$HOME/.android/debug.keystore"
+            echo "storePassword=android"
+            echo "keyAlias=androiddebugkey"
+            echo "keyPassword=android"
+          } > android/key.properties
+
+      - name: Build
+        run: |
+          flutter build apk --release --split-per-abi \
+            --target-platform android-arm,android-arm64 \
+            --dart-define=PRODUCTION_SUPABASE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+          mkdir -p "$RUNNER_TEMP/apk"
+          cd build/app/outputs/flutter-apk
+          cp app-arm64-v8a-release.apk "$RUNNER_TEMP/apk/together-test-arm64.apk"
+          cp app-armeabi-v7a-release.apk "$RUNNER_TEMP/apk/together-test-arm32.apk"
+
+      - name: Describe the APKs
+        run: |
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          ls -l "$apk"
-          sha256sum "$apk"
-          "$tools/aapt2" dump badging "$apk" | grep -E '^(package|sdkVersion|targetSdkVersion|uses-permission|native-code|launchable-activity)'
-          "$tools/apksigner" verify --print-certs "$apk"
+          cd "$RUNNER_TEMP/apk"
+          ls -l
+          sha256sum *.apk | tee SHA256SUMS.txt
+          for apk in *.apk; do
+            "$tools/aapt2" dump badging "$apk" | grep -E '^(package|sdkVersion|targetSdkVersion|uses-permission|native-code|launchable-activity)'
+            "$tools/apksigner" verify --print-certs "$apk"
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: together-test-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: ${{ runner.temp }}/apk
           if-no-files-found: error
           retention-days: 14
+
+  pre-release:
+    needs: build
+    if: contains(github.event.head_commit.message, '[test-release]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: together-test-apk
+          path: apk
+
+      - name: Put the APKs on a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: test-${{ github.run_number }}
+        run: |
+          cat > notes.md <<'EOF'
+          Test build of Together for Android. It is not a finished version.
+
+          - `together-test-arm64.apk`: for almost every phone and tablet.
+          - `together-test-arm32.apk`: only if the first one does not install.
+
+          Remove an older Together from the phone first if it was built elsewhere: Android does not install over an app with another signature.
+          EOF
+          gh release create "$TAG" apk/*.apk apk/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --title "Together test build ${{ github.run_number }}" \
+            --notes-file notes.md
