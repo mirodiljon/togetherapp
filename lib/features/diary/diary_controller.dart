@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/couple_changes.dart';
+
 /// One row of `shared_diary_entries`.
 @immutable
 class DiaryEntry {
@@ -267,22 +269,16 @@ class SupabaseDiaryApi implements DiaryApi {
   @override
   VoidCallback listen(ValueChanged<DiaryChange> onChange) {
     final channel = _client.channel('shared_diary_$coupleId')
-      ..onPostgresChanges(
-        event: PostgresChangeEvent.all,
-        schema: 'public',
+      ..onCoupleChanges(
         table: _table,
-        filter: PostgresChangeFilter(
-          type: PostgresChangeFilterType.eq,
-          column: 'couple_id',
-          value: coupleId,
-        ),
-        callback: (payload) {
-          if (payload.eventType == PostgresChangeEvent.delete) {
-            final id = payload.oldRecord['id'];
-            if (id != null) onChange(DiaryEntryRemoved(id.toString()));
-          } else if (payload.newRecord['id'] != null) {
-            onChange(DiaryEntryStored(DiaryEntry.fromRow(payload.newRecord)));
+        coupleId: coupleId,
+        onStored: (row) {
+          if (row['id'] != null) {
+            onChange(DiaryEntryStored(DiaryEntry.fromRow(row)));
           }
+        },
+        onDeleted: (key) {
+          if (key['id'] != null) onChange(DiaryEntryRemoved('${key['id']}'));
         },
       )
       ..subscribe();

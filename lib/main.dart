@@ -10,8 +10,8 @@ import 'core/supabase_config.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/location/location_sharing_service.dart';
 import 'features/shell/home_shell.dart';
-import 'location_sharing_service.dart';
 import 'welcome_screen.dart';
 
 export 'core/app_errors.dart' show authErrorMessage;

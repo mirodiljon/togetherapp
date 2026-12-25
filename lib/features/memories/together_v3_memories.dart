@@ -5,12 +5,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/app_errors.dart';
+import '../../core/couple_changes.dart';
 import '../../core/localization.dart';
+import '../../core/media_files.dart';
 import '../../core/theme/together_colors.dart';
 import '../../core/theme/together_typography.dart';
 import '../../core/widgets/gradient_background.dart';
 import '../../core/widgets/glass_card.dart';
-import '../../core/widgets/glass_button.dart';
 import '../../core/widgets/glass_loading.dart';
 import '../../core/widgets/empty_state_widget.dart';
 
@@ -47,7 +49,7 @@ enum _MemoryFilter { all, favorites }
 
 class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
   static const _bucket = 'memories';
-  static const _loadLimit = 60;
+  static const _pageSize = 60;
   static const _maxCaptionLength = 200;
 
   final SupabaseClient _supabase = Supabase.instance.client;
@@ -56,8 +58,13 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
   final Map<String, _SignedUrl> _signedUrls = {};
 
   List<Map<String, dynamic>> _memories = [];
+
+  /// Grows while the person scrolls down.
+  int _loadLimit = _pageSize;
+  bool _hasMore = false;
+  bool _loadingMore = false;
   bool _loading = true;
-  bool _error = false;
+  Object? _error;
   bool _uploading = false;
   _MemoryFilter _filter = _MemoryFilter.all;
   String _search = '';
@@ -94,9 +101,10 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
     if (showSpinner && mounted) {
       setState(() {
         _loading = true;
-        _error = false;
+        _error = null;
       });
     }
+    final limit = _loadLimit;
     try {
       final rows = await _supabase
           .from('memories')
@@ -104,45 +112,64 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
           .eq('couple_id', widget.coupleId)
           .order('memory_date', ascending: false)
           .order('created_at', ascending: false)
-          .limit(_loadLimit);
+          .limit(limit);
       if (!mounted) return;
       setState(() {
         _memories = rows.map((row) => Map<String, dynamic>.from(row)).toList();
+        _hasMore = rows.length == limit;
         _loading = false;
-        _error = false;
+        _error = null;
       });
     } catch (error) {
       debugPrint('Loading memories failed: $error');
       if (!mounted) return;
+      // Memories that are already on the screen stay there.
+      if (_memories.isNotEmpty) _showMessage(friendlyError(context, error));
       setState(() {
-        _error = true;
+        _error = error;
         _loading = false;
       });
     }
   }
 
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    _loadLimit = _memories.length + _pageSize;
+    await _loadMemories(showSpinner: false);
+    if (mounted) setState(() => _loadingMore = false);
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.metrics.extentAfter < 600 && _error == null) {
+      unawaited(_loadMore());
+    }
+    return false;
+  }
+
   void _subscribeRealtime() {
     _channel = _supabase
         .channel('v3_memories_${widget.coupleId}')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
+        .onCoupleChanges(
           table: 'memories',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: 'couple_id',
-            value: widget.coupleId,
-          ),
-          // Several changes can arrive at once; reload only once, quietly.
-          callback: (_) {
-            _reloadDebounce?.cancel();
-            _reloadDebounce = Timer(
-              const Duration(milliseconds: 400),
-              () => unawaited(_loadMemories(showSpinner: false)),
-            );
+          coupleId: widget.coupleId,
+          onStored: (_) => _reloadSoon(),
+          onDeleted: (key) {
+            if (_memories.any((memory) => memory['id'] == key['id'])) {
+              _reloadSoon();
+            }
           },
         )
         .subscribe();
+  }
+
+  /// Several changes can arrive at once; reload only once, quietly.
+  void _reloadSoon() {
+    _reloadDebounce?.cancel();
+    _reloadDebounce = Timer(
+      const Duration(milliseconds: 400),
+      () => unawaited(_loadMemories(showSpinner: false)),
+    );
   }
 
   List<Map<String, dynamic>> get _filtered {
@@ -329,11 +356,13 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
     );
     if (details == null || !mounted) return;
 
-    final ext = _imageExtension(file.name);
-    // Must match the storage and memories RLS policies exactly.
-    final path =
-        '${widget.coupleId}/${widget.currentUserId}_'
-        '${DateTime.now().millisecondsSinceEpoch}.$ext';
+    final target = coupleMediaTarget(
+      coupleId: widget.coupleId,
+      userId: widget.currentUserId,
+      fileName: file.name,
+      now: DateTime.now(),
+    );
+    final path = target.path;
 
     setState(() => _uploading = true);
     var uploaded = false;
@@ -344,10 +373,7 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
           .uploadBinary(
             path,
             bytes,
-            fileOptions: FileOptions(
-              contentType: _imageMimeType(ext),
-              upsert: false,
-            ),
+            fileOptions: FileOptions(contentType: target.contentType),
           );
       uploaded = true;
 
@@ -379,30 +405,6 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
       }
     } finally {
       if (mounted) setState(() => _uploading = false);
-    }
-  }
-
-  static String _imageExtension(String fileName) {
-    const allowed = {'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'gif'};
-    final dot = fileName.lastIndexOf('.');
-    final ext = dot == -1 ? '' : fileName.substring(dot + 1).toLowerCase();
-    return allowed.contains(ext) ? ext : 'jpg';
-  }
-
-  static String _imageMimeType(String ext) {
-    switch (ext) {
-      case 'png':
-        return 'image/png';
-      case 'webp':
-        return 'image/webp';
-      case 'gif':
-        return 'image/gif';
-      case 'heic':
-        return 'image/heic';
-      case 'heif':
-        return 'image/heif';
-      default:
-        return 'image/jpeg';
     }
   }
 
@@ -476,131 +478,162 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
       );
     }
     if (_loading) return const Center(child: GlassLoadingIndicator());
-    if (_error) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              tr(
-                context,
-                uz: 'Xotiralarni yuklab bo‘lmadi',
-                en: 'Could not load memories',
+    final error = _error;
+    if (_memories.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () => _loadMemories(showSpinner: false),
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Center(
+                child: error != null
+                    ? EmptyStateWidget(
+                        icon: const Icon(Icons.cloud_off_rounded, size: 40),
+                        title: tr(
+                          context,
+                          uz: 'Xotiralar yuklanmadi',
+                          en: 'Memories didn’t load',
+                        ),
+                        subtitle: friendlyError(context, error),
+                        actionLabel: tr(
+                          context,
+                          uz: 'Qayta urinish',
+                          en: 'Try again',
+                        ),
+                        onAction: _loadMemories,
+                      )
+                    : EmptyStateWidget(
+                        icon: const Icon(
+                          Icons.photo_library_outlined,
+                          size: 40,
+                        ),
+                        title: tr(
+                          context,
+                          uz: 'Hali xotira yo‘q',
+                          en: 'No memories yet',
+                        ),
+                        subtitle: tr(
+                          context,
+                          uz: 'Birinchi umumiy rasmingizni qo‘shing.',
+                          en: 'Add your first shared photo.',
+                        ),
+                        actionLabel: tr(
+                          context,
+                          uz: 'Rasm qo‘shish',
+                          en: 'Add photo',
+                        ),
+                        onAction: _uploadMemory,
+                      ),
               ),
             ),
-            const SizedBox(height: 12),
-            GlassButton(
-              onPressed: _loadMemories,
-              child: Text(tr(context, uz: 'Qayta urinish', en: 'Try again')),
-            ),
-          ],
+          ),
         ),
-      );
-    }
-    if (_memories.isEmpty) {
-      return EmptyStateWidget(
-        title: tr(context, uz: 'Hali xotira yo‘q', en: 'No memories yet'),
-        subtitle: tr(
-          context,
-          uz: 'Birinchi umumiy rasmingizni qo‘shing.',
-          en: 'Add your first shared photo.',
-        ),
-        actionLabel: tr(context, uz: 'Rasm qo‘shish', en: 'Add photo'),
-        onAction: _uploadMemory,
       );
     }
 
     final filtered = _filtered;
     return RefreshIndicator(
       onRefresh: () => _loadMemories(showSpinner: false),
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverToBoxAdapter(
-            child: _FeaturedMemoryCard(
-              memory: _memories.first,
-              signedUrlFuture: _signedUrl(_pathOf(_memories.first)),
-              onTap: () => _openDetails(_memories.first),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-              child: TextField(
-                controller: _searchController,
-                decoration: InputDecoration(
-                  labelText: tr(
-                    context,
-                    uz: 'Izoh bo‘yicha qidirish',
-                    en: 'Search captions',
-                  ),
-                  prefixIcon: const Icon(Icons.search),
-                ),
-                onChanged: (value) => setState(() => _search = value),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(
+              child: _FeaturedMemoryCard(
+                memory: _memories.first,
+                signedUrlFuture: _signedUrl(_pathOf(_memories.first)),
+                onTap: () => _openDetails(_memories.first),
               ),
             ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
-                children: [
-                  _FilterChip(
-                    label: tr(context, uz: 'Hammasi', en: 'All'),
-                    selected: _filter == _MemoryFilter.all,
-                    onTap: () => setState(() => _filter = _MemoryFilter.all),
-                  ),
-                  const SizedBox(width: 8),
-                  _FilterChip(
-                    label: tr(context, uz: 'Sevimlilar', en: 'Favorites'),
-                    selected: _filter == _MemoryFilter.favorites,
-                    onTap: () =>
-                        setState(() => _filter = _MemoryFilter.favorites),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (filtered.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Center(
-                  child: Text(
-                    tr(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                child: TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    labelText: tr(
                       context,
-                      uz: 'Mos xotira topilmadi.',
-                      en: 'No matching memories.',
+                      uz: 'Izoh bo‘yicha qidirish',
+                      en: 'Search captions',
+                    ),
+                    prefixIcon: const Icon(Icons.search),
+                  ),
+                  onChanged: (value) => setState(() => _search = value),
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    _FilterChip(
+                      label: tr(context, uz: 'Hammasi', en: 'All'),
+                      selected: _filter == _MemoryFilter.all,
+                      onTap: () => setState(() => _filter = _MemoryFilter.all),
+                    ),
+                    const SizedBox(width: 8),
+                    _FilterChip(
+                      label: tr(context, uz: 'Sevimlilar', en: 'Favorites'),
+                      selected: _filter == _MemoryFilter.favorites,
+                      onTap: () =>
+                          setState(() => _filter = _MemoryFilter.favorites),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (filtered.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Center(
+                    child: Text(
+                      tr(
+                        context,
+                        uz: 'Mos xotira topilmadi.',
+                        en: 'No matching memories.',
+                      ),
                     ),
                   ),
                 ),
-              ),
-            )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.all(12),
-              sliver: SliverGrid(
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: cols,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.all(12),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  delegate: SliverChildBuilderDelegate((context, i) {
+                    final memory = filtered[i];
+                    return _V3MemoryCard(
+                      key: ValueKey(memory['id']),
+                      memory: memory,
+                      signedUrlFuture: _signedUrl(_pathOf(memory)),
+                      onTap: () => _openDetails(memory),
+                      onFavorite: () => _toggleFavorite(memory),
+                      onDelete: () => _deleteMemory(memory),
+                      isOwner: _isOwner(memory),
+                    );
+                  }, childCount: filtered.length),
                 ),
-                delegate: SliverChildBuilderDelegate((context, i) {
-                  final memory = filtered[i];
-                  return _V3MemoryCard(
-                    key: ValueKey(memory['id']),
-                    memory: memory,
-                    signedUrlFuture: _signedUrl(_pathOf(memory)),
-                    onTap: () => _openDetails(memory),
-                    onFavorite: () => _toggleFavorite(memory),
-                    onDelete: () => _deleteMemory(memory),
-                    isOwner: _isOwner(memory),
-                  );
-                }, childCount: filtered.length),
+              ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 96,
+                child: _loadingMore
+                    ? const Center(child: CircularProgressIndicator())
+                    : null,
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 96)),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -836,45 +869,52 @@ class _V3MemoryCard extends StatelessWidget {
             Positioned(
               top: 2,
               right: 2,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Only the owner can change the favorite flag (RLS);
-                  // the partner just sees it.
-                  if (isOwner)
-                    IconButton(
-                      tooltip: favorite
-                          ? tr(
-                              context,
-                              uz: 'Sevimlilardan olish',
-                              en: 'Remove from favorites',
-                            )
-                          : tr(
-                              context,
-                              uz: 'Sevimlilarga qo‘shish',
-                              en: 'Add to favorites',
-                            ),
-                      icon: Icon(
-                        favorite ? Icons.favorite : Icons.favorite_border,
-                        color: Colors.redAccent,
+              // The shade keeps the icons visible on a bright photo.
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black45,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Only the owner can change the favorite flag (RLS);
+                    // the partner just sees it.
+                    if (isOwner)
+                      IconButton(
+                        tooltip: favorite
+                            ? tr(
+                                context,
+                                uz: 'Sevimlilardan olish',
+                                en: 'Remove from favorites',
+                              )
+                            : tr(
+                                context,
+                                uz: 'Sevimlilarga qo‘shish',
+                                en: 'Add to favorites',
+                              ),
+                        icon: Icon(
+                          favorite ? Icons.favorite : Icons.favorite_border,
+                          color: const Color(0xFFFF8A9A),
+                        ),
+                        onPressed: onFavorite,
+                      )
+                    else if (favorite)
+                      const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Icon(Icons.favorite, color: Color(0xFFFF8A9A)),
                       ),
-                      onPressed: onFavorite,
-                    )
-                  else if (favorite)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Icon(Icons.favorite, color: Colors.redAccent),
-                    ),
-                  if (isOwner)
-                    IconButton(
-                      tooltip: tr(context, uz: 'O‘chirish', en: 'Delete'),
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        color: Colors.white,
+                    if (isOwner)
+                      IconButton(
+                        tooltip: tr(context, uz: 'O‘chirish', en: 'Delete'),
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          color: Colors.white,
+                        ),
+                        onPressed: onDelete,
                       ),
-                      onPressed: onDelete,
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -898,9 +938,8 @@ class _MemoryDetailsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final caption = memory['caption']?.toString() ?? '';
-    final date = DateTime.tryParse(
-      memory['memory_date']?.toString() ?? '',
-    )?.toLocal();
+    final date = DateTime.tryParse(memory['memory_date']?.toString() ?? '')
+        ?.toLocal();
 
     return Scaffold(
       backgroundColor: Colors.black,

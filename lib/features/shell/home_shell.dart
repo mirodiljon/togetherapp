@@ -8,8 +8,8 @@ import '../../core/locale_controller.dart';
 import '../../core/localization.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/empty_state_widget.dart';
-import '../../location_screen.dart';
-import '../../location_sharing_service.dart';
+import '../location/location_screen.dart';
+import '../location/location_sharing_service.dart';
 import '../diary/diary_screen.dart';
 import '../chat/together_v3_chat.dart';
 import '../home/together_v3_home.dart';
@@ -183,7 +183,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   Future<void> _stopLocation() async {
     try {
-      await LocationSharingService.stop(widget.client);
+      await LocationSharingService.stopSharing(widget.client);
     } catch (error) {
       debugPrint('Stop location: $error');
     }
@@ -353,13 +353,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       HomeTab.location => LocationScreen(
         key: ValueKey('location-$coupleId'),
         client: widget.client,
-        coupleId: coupleId,
+        coupleId: coupleId!,
         userId: userId,
         userName: _session.userName ?? tr(context, uz: 'Siz', en: 'You'),
         partnerName: partnerName,
-        userAvatarPath: _session.profile?['avatar_path']?.toString(),
-        partnerUserId: _session.partnerId,
-        partnerAvatarPath: _session.partnerProfile?['avatar_path']?.toString(),
+        userAvatarUrl: _session.avatarUrl,
+        partnerAvatarUrl: _session.partnerAvatarUrl,
       ),
       HomeTab.diary => NotesScreen(
         key: ValueKey('diary-$coupleId'),

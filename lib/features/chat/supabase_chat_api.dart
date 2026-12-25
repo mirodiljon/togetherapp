@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/couple_changes.dart';
 import '../../core/media_files.dart';
 import 'chat_controller.dart';
 
@@ -18,22 +19,14 @@ class SupabaseChatApi implements ChatApi {
   @override
   ChatConnection connect(ChatEvents events) {
     final channel = _client.channel('v3_chat_$coupleId')
-      ..onPostgresChanges(
-        event: PostgresChangeEvent.all,
-        schema: 'public',
+      ..onCoupleChanges(
         table: 'messages',
-        filter: PostgresChangeFilter(
-          type: PostgresChangeFilterType.eq,
-          column: 'couple_id',
-          value: coupleId,
-        ),
-        callback: (payload) {
-          if (payload.eventType == PostgresChangeEvent.delete) {
-            final id = payload.oldRecord['id'];
-            if (id != null) events.onRemoved(id.toString());
-          } else if (payload.newRecord['id'] != null) {
-            events.onMessage(ChatMessage.fromRow(payload.newRecord));
-          }
+        coupleId: coupleId,
+        onStored: (row) {
+          if (row['id'] != null) events.onMessage(ChatMessage.fromRow(row));
+        },
+        onDeleted: (key) {
+          if (key['id'] != null) events.onRemoved('${key['id']}');
         },
       )
       ..onBroadcast(
