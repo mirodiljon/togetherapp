@@ -7,6 +7,8 @@
 | `migrations/20261105180000_live_baseline.sql` | The whole database as it stood in the live project. For empty databases only. It stops with a message if Together's tables already exist. |
 | `migrations/20261225190000_tighten_access.sql` | Removes three older, looser rules for profile photos and closes one internal function. Touches no table and no row. |
 | `migrations/20261225200000_owner_rules.sql` | Only the sender can delete a message, within five minutes. Only the owner can delete a memory or mark it as a favourite. Touches no table and no row. |
+| `migrations/20261226100000_new_features_base.sql` | Lets the app ask which newer parts this server has, and allows their kinds of notification. Changes no row. |
+| `migrations/20261226100100_daily_question.sql` | The daily question: 100 questions and three new tables. The partner's answer is given out only after one's own is stored. |
 | `functions/couple-storage-cleanup/` | Deletes a pair's files and then the pair, after both people agreed to end it. Not switched on yet, see below. |
 | `migrations_archive/` | Older files, kept for reading only. Never run them. |
 | `tests/local/` | Tests on a throw-away database. |
@@ -60,7 +62,8 @@ limit on location sharing. None of the later archived files ran there:
 | `20261110210000` | `get_my_pairing_info` without extra rights | left out: the function already returns only the caller's own pair |
 | `20261111000000`, `20261223000000` | a column for notification settings | left out until push notifications exist, because nothing reads it |
 
-The app works with the live project as it is, before and after the two new files.
+The app works with the live project as it is. Parts that need a newer file stay
+hidden until the server has it: the app asks `get_server_features()` when it starts.
 
 ## Ending a pair
 

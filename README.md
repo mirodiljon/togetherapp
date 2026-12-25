@@ -39,6 +39,13 @@ va rozilikka asoslangan joylashuv ulashishni ko‘zda tutadi.
   mos mavzu
 - Qurilmada saqlanadigan shaxsiy qaydlar
 
+Quyidagilarni har kim o‘z telefonida **Sozlamalar > Imkoniyatlar** bo‘limidan
+o‘chirib yoki yoqib qo‘ya oladi. Ular bazaga yangi fayllar qo‘yilgandan keyin
+ko‘rinadi (`supabase/README.md`ga qarang):
+
+- Kun savoli: har kuni ikkalangizga bitta savol. Juftingizning javobi siz ham
+  yozganingizdan keyin ochiladi, buni bazaning o‘zi nazorat qiladi
+
 Fon rejimidagi push bildirishnomalar (FCM/APNs) hali yo‘q; hozirgi bildirishnoma
 oqimi ilova ochiq paytdagi Realtime va UI bilan cheklangan. Presence taxminiy:
 ilova to‘satdan to‘xtasa yoki aloqa uzilsa, holat 75 soniyadan keyin offline

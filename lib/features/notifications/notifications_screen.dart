@@ -145,6 +145,36 @@ class _NotificationTile extends StatelessWidget {
                 en: 'New diary entry',
               ),
       ),
+      AppNotificationKind.question => (
+        Icons.question_answer_rounded,
+        tr(
+          context,
+          uz: 'Kun savoliga javob berdi',
+          en: 'Answered the question of the day',
+        ),
+      ),
+      AppNotificationKind.date => (
+        Icons.event_rounded,
+        tr(context, uz: 'Muhim sana qo‘shdi', en: 'Added an important date'),
+      ),
+      AppNotificationKind.thinking => (
+        Icons.favorite_rounded,
+        many
+            ? tr(
+                context,
+                uz: 'Sizni ${group.count} marta o‘yladi',
+                en: 'Thought of you ${group.count} times',
+              )
+            : tr(context, uz: 'Sizni o‘yladi', en: 'Thought of you'),
+      ),
+      AppNotificationKind.wish => (
+        Icons.auto_awesome_rounded,
+        tr(
+          context,
+          uz: 'Orzular ro‘yxatini yangiladi',
+          en: 'Updated the wish list',
+        ),
+      ),
       AppNotificationKind.other => (
         Icons.notifications_rounded,
         tr(context, uz: 'Yangilik', en: 'Update'),

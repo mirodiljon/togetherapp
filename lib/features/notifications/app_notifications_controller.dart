@@ -3,7 +3,19 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-enum AppNotificationKind { message, diary, other }
+/// The names are the ones the database uses, except for [other].
+enum AppNotificationKind {
+  message,
+  diary,
+  question,
+  date,
+  thinking,
+  wish,
+  other;
+
+  static AppNotificationKind parse(Object? name) =>
+      values.asNameMap()['$name'] ?? other;
+}
 
 @immutable
 class AppNotification {
@@ -17,11 +29,7 @@ class AppNotification {
   factory AppNotification.fromRow(Map<String, dynamic> row) {
     return AppNotification(
       id: '${row['id']}',
-      kind: switch (row['kind']) {
-        'message' => AppNotificationKind.message,
-        'diary' => AppNotificationKind.diary,
-        _ => AppNotificationKind.other,
-      },
+      kind: AppNotificationKind.parse(row['kind']),
       createdAt:
           DateTime.tryParse('${row['created_at']}')?.toLocal() ??
           DateTime.now(),
@@ -105,7 +113,12 @@ class AppNotificationsController extends ChangeNotifier {
 
   final AppNotificationsApi _api;
 
+  /// Called for each kind that has something new since the last load.
+  ValueChanged<AppNotificationKind>? onNews;
+
+  List<AppNotification> _all = const [];
   List<AppNotification> _items = const [];
+  Set<AppNotificationKind> _hidden = const {};
   Object? _error;
   bool _loading = false;
   bool _loadedOnce = false;
@@ -121,6 +134,21 @@ class AppNotificationsController extends ChangeNotifier {
   Object? get error => _error;
   bool get isFirstLoad => _loading && !_loadedOnce;
 
+  /// Leaves out the parts of the app that are switched off on this phone.
+  void setHiddenKinds(Set<AppNotificationKind> kinds) {
+    if (setEquals(kinds, _hidden)) return;
+    _hidden = kinds;
+    _setAll(_all);
+    _notify();
+  }
+
+  void _setAll(List<AppNotification> all) {
+    _all = all;
+    _items = _hidden.isEmpty
+        ? all
+        : all.where((item) => !_hidden.contains(item.kind)).toList();
+  }
+
   int get unreadCount => _items.where((item) => !item.isRead).length;
 
   int unreadOf(AppNotificationKind kind) =>
@@ -130,7 +158,7 @@ class AppNotificationsController extends ChangeNotifier {
     if (_userId == userId) return;
     _stopWatching();
     _userId = userId;
-    _items = const [];
+    _setAll(const []);
     _loadedOnce = false;
     _unwatch = _api.watch(userId, _scheduleReload);
     unawaited(reload());
@@ -149,9 +177,17 @@ class AppNotificationsController extends ChangeNotifier {
     try {
       final items = await _api.fetch(userId);
       if (_disposed || userId != _userId) return;
-      _items = items;
+      final known = _all.map((item) => item.id).toSet();
+      final news = !_loadedOnce
+          ? const <AppNotificationKind>{}
+          : {
+              for (final item in items)
+                if (!item.isRead && !known.contains(item.id)) item.kind,
+            };
+      _setAll(items);
       _error = null;
       _loadedOnce = true;
+      news.difference(_hidden).forEach(onNews ?? (_) {});
       final visible = _visibleKind;
       if (visible != null && unreadOf(visible) > 0) {
         unawaited(markRead(visible));
@@ -174,11 +210,11 @@ class AppNotificationsController extends ChangeNotifier {
   Future<void> markRead([AppNotificationKind? kind]) async {
     final userId = _userId;
     if (userId == null) return;
-    final before = _items;
-    _items = [
-      for (final item in _items)
+    final before = _all;
+    _setAll([
+      for (final item in _all)
         kind == null || item.kind == kind ? item.read : item,
-    ];
+    ]);
     _notify();
     try {
       await _api.markRead(userId, kind);
@@ -186,7 +222,7 @@ class AppNotificationsController extends ChangeNotifier {
       if (kDebugMode) debugPrint('Notifications: $error');
       if (_disposed || userId != _userId) return;
       // Not saved, so don't pretend it was.
-      _items = before;
+      _setAll(before);
       _notify();
     }
   }

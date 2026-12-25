@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_version.dart';
+import '../../core/features.dart';
 import '../../core/locale_controller.dart';
 import '../../core/localization.dart';
 import '../../core/theme/theme_controller.dart';
@@ -14,6 +15,7 @@ class SettingsV3Screen extends StatelessWidget {
     super.key,
     required this.themeController,
     required this.localeController,
+    required this.features,
     required this.isPaired,
     required this.onLocation,
     required this.onPairing,
@@ -23,6 +25,7 @@ class SettingsV3Screen extends StatelessWidget {
 
   final ThemeController themeController;
   final LocaleController localeController;
+  final FeaturesController features;
   final bool isPaired;
   final VoidCallback onLocation;
   final VoidCallback onPairing;
@@ -41,12 +44,17 @@ class SettingsV3Screen extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 600),
             child: ListenableBuilder(
-              listenable: Listenable.merge([themeController, localeController]),
+              listenable: Listenable.merge([
+                themeController,
+                localeController,
+                features,
+              ]),
               builder: (context, _) => ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
                   ..._language(context),
                   ..._appearance(context),
+                  ..._features(context),
                   ..._privacy(context),
                   ..._account(context),
                   Text(
@@ -148,6 +156,34 @@ class SettingsV3Screen extends StatelessWidget {
       ],
     );
   }
+
+  List<Widget> _features(BuildContext context) {
+    return [
+      ..._section(
+        tr(context, uz: 'Imkoniyatlar', en: 'Features'),
+        Icons.toggle_on_outlined,
+        [
+          for (final feature in _switchable)
+            _FeatureItem(features: features, feature: feature),
+        ],
+      )..removeLast(),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 24),
+        child: Text(
+          tr(
+            context,
+            uz: 'O‘chirgich faqat shu telefonga ta’sir qiladi. Saqlangan '
+                'narsalar o‘chmaydi, qayta yoqsangiz joyida turadi.',
+            en: 'A switch only affects this phone. Nothing saved is deleted: '
+                'it is there again when you switch it back on.',
+          ),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    ];
+  }
+
+  static const _switchable = [AppFeature.dailyQuestion];
 
   List<Widget> _privacy(BuildContext context) {
     return _section(
@@ -357,6 +393,54 @@ class _SettingsItem extends StatelessWidget {
       ),
     );
   }
+}
+
+class _FeatureItem extends StatelessWidget {
+  const _FeatureItem({required this.features, required this.feature});
+
+  final FeaturesController features;
+  final AppFeature feature;
+
+  @override
+  Widget build(BuildContext context) {
+    final available = features.isAvailable(feature);
+    final (icon, title, about) = _describe(context);
+    return MergeSemantics(
+      child: _SettingsItem(
+        icon: icon,
+        title: title,
+        subtitle: available
+            ? about
+            : tr(
+                context,
+                uz: 'Serverda hali yoqilmagan.',
+                en: 'Not switched on at the server yet.',
+              ),
+        trailing: Switch(
+          value: available && features.isOn(feature),
+          onChanged: available
+              ? (value) => features.setOn(feature, value)
+              : null,
+        ),
+      ),
+    );
+  }
+
+  (IconData, String, String) _describe(BuildContext context) =>
+      switch (feature) {
+        AppFeature.dailyQuestion => (
+          Icons.question_answer_outlined,
+          tr(context, uz: 'Kun savoli', en: 'Question of the day'),
+          tr(
+            context,
+            uz: 'Har kuni bitta savol. Javoblar ikkovingiz ham yozgach '
+                'ochiladi.',
+            en: 'One question a day. The answers open once both of you have '
+                'written.',
+          ),
+        ),
+        _ => (Icons.extension_outlined, feature.name, ''),
+      };
 }
 
 class _ChoiceItem extends StatelessWidget {

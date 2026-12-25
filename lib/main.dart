@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/app_errors.dart';
+import 'core/features.dart';
 import 'core/locale_controller.dart';
 import 'core/supabase_config.dart';
 import 'core/theme/app_theme.dart';
@@ -28,10 +29,12 @@ Future<void> main() async {
 
   final themeController = ThemeController();
   final localeController = LocaleController();
+  final features = FeaturesController();
   await Future.wait([
     Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey),
     themeController.initialize(),
     localeController.initialize(),
+    features.initialize(),
   ]);
   LocationSharingService.initialize(
     languageCode:
@@ -47,6 +50,7 @@ Future<void> main() async {
     TogetherApp(
       themeController: themeController,
       localeController: localeController,
+      features: features,
     ),
   );
 }
@@ -56,10 +60,12 @@ class TogetherApp extends StatelessWidget {
     super.key,
     required this.themeController,
     required this.localeController,
+    required this.features,
   });
 
   final ThemeController themeController;
   final LocaleController localeController;
+  final FeaturesController features;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +84,7 @@ class TogetherApp extends StatelessWidget {
         home: AuthGate(
           themeController: themeController,
           localeController: localeController,
+          features: features,
         ),
       ),
     );
@@ -90,10 +97,12 @@ class AuthGate extends StatefulWidget {
     super.key,
     required this.themeController,
     required this.localeController,
+    required this.features,
   });
 
   final ThemeController themeController;
   final LocaleController localeController;
+  final FeaturesController features;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -176,6 +185,7 @@ class _AuthGateState extends State<AuthGate> {
       client: _client,
       themeController: widget.themeController,
       localeController: widget.localeController,
+      features: widget.features,
     );
   }
 }

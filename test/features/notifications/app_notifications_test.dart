@@ -209,4 +209,39 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
+
+  group('parts of the app that are switched off', () {
+    test('are not counted, and come back when switched on', () async {
+      api
+        ..add(message)
+        ..add(AppNotificationKind.question);
+      controller
+        ..setHiddenKinds({AppNotificationKind.question})
+        ..start('me');
+      await pumpEventQueue();
+      expect(controller.unreadCount, 1);
+      controller.setHiddenKinds({});
+      expect(controller.unreadCount, 2);
+    });
+
+    test('news is told once, and never for a hidden part', () async {
+      final news = <AppNotificationKind>[];
+      api.add(message);
+      controller
+        ..onNews = news.add
+        ..start('me');
+      await pumpEventQueue();
+      expect(news, isEmpty, reason: 'what was there before is not news');
+
+      api.add(AppNotificationKind.question);
+      await controller.reload();
+      await controller.reload();
+      expect(news, [AppNotificationKind.question]);
+
+      controller.setHiddenKinds({AppNotificationKind.wish});
+      api.add(AppNotificationKind.wish);
+      await controller.reload();
+      expect(news, [AppNotificationKind.question]);
+    });
+  });
 }

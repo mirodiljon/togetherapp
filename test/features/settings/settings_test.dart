@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:together/core/app_version.dart';
+import 'package:together/core/features.dart';
 import 'package:together/core/locale_controller.dart';
 import 'package:together/core/theme/theme_controller.dart';
 import 'package:together/features/settings/together_v3_settings.dart';
@@ -11,12 +12,14 @@ import '../../support/app.dart';
 void main() {
   late ThemeController theme;
   late LocaleController locale;
+  late FeaturesController features;
   late List<String> taps;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     theme = ThemeController();
     locale = LocaleController();
+    features = FeaturesController();
     taps = [];
   });
 
@@ -24,6 +27,7 @@ void main() {
     SettingsV3Screen(
       themeController: theme,
       localeController: locale,
+      features: features,
       isPaired: isPaired,
       onLocation: () => taps.add('location'),
       onPairing: () => taps.add('pair'),
@@ -78,6 +82,42 @@ void main() {
     expect(find.text('Juftlikni uzish'), findsNothing);
     await tapText(tester, 'Juftingizni ulash');
     expect(taps, ['end', 'pair']);
+  });
+
+  testWidgets('a part can be switched off and is off at the next start', (
+    tester,
+  ) async {
+    useSmallPhone(tester);
+    await features.refresh(() async => {'daily_question'});
+    await tester.pumpWidget(screen());
+    expect(features.isActive(AppFeature.dailyQuestion), isTrue);
+
+    await tester.scrollUntilVisible(
+      find.text('Kun savoli'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+
+    expect(features.isActive(AppFeature.dailyQuestion), isFalse);
+    final next = FeaturesController();
+    await next.initialize();
+    expect(next.isOn(AppFeature.dailyQuestion), isFalse);
+  });
+
+  testWidgets('a part the server lacks says so and cannot be switched', (
+    tester,
+  ) async {
+    useSmallPhone(tester);
+    await tester.pumpWidget(screen());
+    await tester.scrollUntilVisible(
+      find.text('Serverda hali yoqilmagan.').first,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tester.widget<Switch>(find.byType(Switch).first).onChanged, isNull);
   });
 
   testWidgets('shows which version is installed', (tester) async {

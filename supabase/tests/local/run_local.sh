@@ -79,7 +79,7 @@ migrate "$baseline" "${newer[@]}"
 echo "ok - every migration runs on an empty database"
 migrate "${newer[@]}"
 echo "ok - every newer migration can run a second time"
-run_tests "$here/10_access_rules_test.sql" "$here/20_pairing_test.sql"
+run_tests "$here/10_access_rules_test.sql" "$here/20_pairing_test.sql" "$here"/5*_test.sql
 bash "$here/30_concurrency_test.sh" "$PG_BIN"
 
 echo "== 2. A copy of the live project, with content =="

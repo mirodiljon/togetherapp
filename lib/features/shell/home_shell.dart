@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_errors.dart';
+import '../../core/features.dart';
 import '../../core/locale_controller.dart';
 import '../../core/localization.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/empty_state_widget.dart';
 import '../location/location_screen.dart';
 import '../location/location_sharing_service.dart';
+import '../daily_question/daily_question_screen.dart';
 import '../diary/diary_screen.dart';
 import '../chat/together_v3_chat.dart';
 import '../home/together_v3_home.dart';
@@ -23,6 +25,7 @@ import '../presence/presence_controller.dart';
 import '../profile/together_v3_edit_profile.dart';
 import '../profile/together_v3_profile.dart';
 import '../settings/together_v3_settings.dart';
+import 'couple_extras.dart';
 import 'session_controller.dart';
 
 enum HomeTab { home, chat, location, diary, memories }
@@ -34,11 +37,13 @@ class HomeShell extends StatefulWidget {
     required this.client,
     required this.themeController,
     required this.localeController,
+    required this.features,
   });
 
   final SupabaseClient client;
   final ThemeController themeController;
   final LocaleController localeController;
+  final FeaturesController features;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -53,6 +58,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   );
   late final AppNotificationsController _notifications =
       AppNotificationsController(SupabaseAppNotificationsApi(widget.client));
+  late final CoupleExtras _extras = CoupleExtras(
+    widget.client,
+    widget.features,
+  );
 
   HomeTab _tab = HomeTab.home;
 
@@ -67,7 +76,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _session.addListener(_onSession);
+    widget.features.addListener(_onFeatures);
+    _notifications.onNews = _extras.onNews;
+    _onFeatures();
     unawaited(_session.refresh());
+    unawaited(widget.features.refresh(supabaseFeatures(widget.client)));
     final userId = _session.userId;
     if (userId != null) _notifications.start(userId);
     _presence.resume();
@@ -77,6 +90,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _session.removeListener(_onSession);
+    widget.features.removeListener(_onFeatures);
+    _extras.dispose();
     _presence.dispose();
     _notifications.dispose();
     _session.dispose();
@@ -89,6 +104,22 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       partnerId: _session.partnerId,
       myId: _session.userId,
     );
+    _extras.update(coupleId: _session.coupleId);
+  }
+
+  static const _kindOf = {
+    AppFeature.dailyQuestion: AppNotificationKind.question,
+    AppFeature.importantDates: AppNotificationKind.date,
+    AppFeature.thinkingOfYou: AppNotificationKind.thinking,
+    AppFeature.wishList: AppNotificationKind.wish,
+  };
+
+  void _onFeatures() {
+    _extras.update(coupleId: _session.coupleId);
+    _notifications.setHiddenKinds({
+      for (final MapEntry(key: feature, value: kind) in _kindOf.entries)
+        if (!widget.features.isActive(feature)) kind,
+    });
   }
 
   @override
@@ -99,6 +130,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         _notifications.setVisibleKind(_visibleKind);
         unawaited(_notifications.reload());
         unawaited(_session.refresh());
+        unawaited(_extras.reload());
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
         _presence.pause();
@@ -239,6 +271,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               _select(HomeTab.chat);
             case AppNotificationKind.diary:
               _openDiary(DiaryTab.shared);
+            case AppNotificationKind.question:
+              _openDailyQuestion();
+            case AppNotificationKind.date:
+            case AppNotificationKind.thinking:
+            case AppNotificationKind.wish:
             case AppNotificationKind.other:
               _select(HomeTab.home);
           }
@@ -246,6 +283,21 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       ),
     );
   }
+
+  void _openDailyQuestion() {
+    final daily = _extras.daily;
+    if (daily == null) return;
+    _notifications.markRead(AppNotificationKind.question);
+    _push(
+      (context) => DailyQuestionScreen(
+        controller: daily,
+        partnerName: _partnerName(context),
+      ),
+    );
+  }
+
+  String _partnerName(BuildContext context) =>
+      _session.partnerName ?? tr(context, uz: 'Juftingiz', en: 'Your partner');
 
   void _openProfile() {
     _push(
@@ -285,6 +337,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       (_) => SettingsV3Screen(
         themeController: widget.themeController,
         localeController: widget.localeController,
+        features: widget.features,
         isPaired: _session.isPaired,
         onLocation: () {
           _goHome();
@@ -298,9 +351,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Widget _page(BuildContext context, HomeTab tab) {
-    final partnerName =
-        _session.partnerName ??
-        tr(context, uz: 'Juftingiz', en: 'Your partner');
+    final partnerName = _partnerName(context);
     final coupleId = _session.coupleId;
     final userId = _session.userId ?? '';
 
@@ -324,7 +375,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         unreadMessages: _notifications.unreadOf(AppNotificationKind.message),
         unreadDiary: _notifications.unreadOf(AppNotificationKind.diary),
         onRefresh: () async {
-          await Future.wait([_session.refresh(), _notifications.reload()]);
+          await Future.wait([
+            _session.refresh(),
+            _notifications.reload(),
+            _extras.reload(),
+          ]);
         },
         onNotifications: _openNotifications,
         onPairing: _openPairing,
@@ -335,6 +390,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         onDiary: () => _openDiary(DiaryTab.shared),
         onNotes: () => _openDiary(DiaryTab.private),
         onLocation: () => _select(HomeTab.location),
+        cards: [
+          if (_extras.daily case final daily?)
+            DailyQuestionCard(
+              controller: daily,
+              partnerName: partnerName,
+              onOpen: _openDailyQuestion,
+            ),
+        ],
       ),
       // The keys start a tab over when the pair changes, so it can't keep
       // showing or listening to an old one.
@@ -388,7 +451,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([_session, _presence, _notifications]),
+      listenable: Listenable.merge([
+        _session,
+        _presence,
+        _notifications,
+        widget.features,
+      ]),
       builder: (context, _) {
         if (_session.isLoading) {
           return const Scaffold(

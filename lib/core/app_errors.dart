@@ -79,6 +79,12 @@ String friendlyErrorFor(String languageCode, Object error) {
       'Connect with your partner first.',
     );
   }
+  if (message.contains('answers are already open')) {
+    return t(
+      'Ikkala javob ham ochilgan, endi uni o‘zgartirib bo‘lmaydi.',
+      'Both answers are open, so they can’t be changed any more.',
+    );
+  }
   if (message.contains('exceeded the maximum allowed size') ||
       message.contains('payload too large')) {
     return t('Fayl juda katta.', 'The file is too large.');

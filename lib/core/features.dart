@@ -1,0 +1,107 @@
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// The parts a person can switch off in Settings.
+///
+/// A switch belongs to one phone. It deletes nothing, so switching a part on
+/// again brings back everything that was in it.
+enum AppFeature {
+  dailyQuestion('daily_question'),
+  importantDates('important_dates'),
+  thinkingOfYou('thinking_of_you'),
+  closedNotifications('closed_notifications', onByDefault: false),
+  homeWidget(null),
+  voiceMessages('voice_messages'),
+  wishList('wish_list');
+
+  const AppFeature(this.serverName, {this.onByDefault = true});
+
+  /// What the server calls it. Null when the part works without the server.
+  final String? serverName;
+  final bool onByDefault;
+}
+
+/// Returns what the server can do, or null when it doesn't say. That is how a
+/// server without the newer tables answers.
+typedef LoadServerFeatures = Future<Set<String>?> Function();
+
+/// Which optional parts this phone shows.
+class FeaturesController extends ChangeNotifier {
+  static const _switchPrefix = 'feature_';
+  static const _serverKey = 'server_features';
+
+  final Map<AppFeature, bool> _switches = {};
+  Set<String> _server = const {};
+  bool _disposed = false;
+
+  Future<void> initialize() async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final feature in AppFeature.values) {
+      final stored = prefs.getBool('$_switchPrefix${feature.name}');
+      if (stored != null) _switches[feature] = stored;
+    }
+    _server = prefs.getStringList(_serverKey)?.toSet() ?? const {};
+    _notify();
+  }
+
+  /// The position of the switch in Settings.
+  bool isOn(AppFeature feature) => _switches[feature] ?? feature.onByDefault;
+
+  /// Whether the person has ever touched the switch.
+  bool isChosen(AppFeature feature) => _switches.containsKey(feature);
+
+  /// Whether the server has the tables for it yet.
+  bool isAvailable(AppFeature feature) {
+    final name = feature.serverName;
+    return name == null || _server.contains(name);
+  }
+
+  /// Shown and working: switched on, and the server can do it.
+  bool isActive(AppFeature feature) => isOn(feature) && isAvailable(feature);
+
+  Future<void> setOn(AppFeature feature, bool value) async {
+    if (_switches[feature] == value) return;
+    _switches[feature] = value;
+    _notify();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('$_switchPrefix${feature.name}', value);
+  }
+
+  /// Asks the server once. The last answer stays in use without a network.
+  Future<void> refresh(LoadServerFeatures load) async {
+    final Set<String> found;
+    try {
+      found = await load() ?? const {};
+    } catch (error) {
+      if (kDebugMode) debugPrint('Features: $error');
+      return;
+    }
+    if (setEquals(found, _server)) return;
+    _server = found;
+    _notify();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_serverKey, found.toList()..sort());
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+LoadServerFeatures supabaseFeatures(SupabaseClient client) => () async {
+  try {
+    final names = await client.rpc<List<dynamic>>('get_server_features');
+    return names.map((name) => '$name').toSet();
+  } on PostgrestException catch (error) {
+    // The function itself is missing: an older server.
+    if (error.code == 'PGRST202' || error.code == '42883') return null;
+    rethrow;
+  }
+};
