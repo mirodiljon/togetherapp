@@ -183,7 +183,10 @@ class SettingsV3Screen extends StatelessWidget {
     ];
   }
 
-  static const _switchable = [AppFeature.dailyQuestion];
+  static const _switchable = [
+    AppFeature.dailyQuestion,
+    AppFeature.importantDates,
+  ];
 
   List<Widget> _privacy(BuildContext context) {
     return _section(
@@ -437,6 +440,15 @@ class _FeatureItem extends StatelessWidget {
                 'ochiladi.',
             en: 'One question a day. The answers open once both of you have '
                 'written.',
+          ),
+        ),
+        AppFeature.importantDates => (
+          Icons.event_outlined,
+          tr(context, uz: 'Muhim sanalar', en: 'Our dates'),
+          tr(
+            context,
+            uz: 'Tug‘ilgan kun va yillikkacha necha kun qolganini ko‘rsatadi.',
+            en: 'Shows how many days are left to birthdays and anniversaries.',
           ),
         ),
         _ => (Icons.extension_outlined, feature.name, ''),

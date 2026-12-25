@@ -68,7 +68,11 @@ class DailyQuestionCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        tr(context, uz: 'Kun savoli', en: 'Question of the day'),
+                        tr(
+                          context,
+                          uz: 'Kun savoli',
+                          en: 'Question of the day',
+                        ),
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: theme.textTheme.bodySmall?.color,
                         ),
@@ -341,9 +345,11 @@ class _QuestionCardState extends State<_QuestionCard> {
                 icon: Icons.hourglass_empty_rounded,
                 text: tr(
                   context,
-                  uz: '$partner hali javob bermadi. Javob bergach, ikkala '
+                  uz:
+                      '$partner hali javob bermadi. Javob bergach, ikkala '
                       'javob birga ochiladi.',
-                  en: '$partner has not answered yet. Both answers open '
+                  en:
+                      '$partner has not answered yet. Both answers open '
                       'together once they do.',
                 ),
               ),
@@ -391,9 +397,11 @@ class _QuestionCardState extends State<_QuestionCard> {
         text: widget.question.partnerAnswered
             ? tr(
                 context,
-                uz: '$partner javob bergan. Siz yozishingiz bilan ikkala javob '
+                uz:
+                    '$partner javob bergan. Siz yozishingiz bilan ikkala javob '
                     'ochiladi.',
-                en: '$partner has answered. Both answers open as soon as you '
+                en:
+                    '$partner has answered. Both answers open as soon as you '
                     'write yours.',
               )
             : tr(

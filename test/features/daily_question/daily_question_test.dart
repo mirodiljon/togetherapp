@@ -50,9 +50,10 @@ class FakeDailyQuestionApi implements DailyQuestionApi {
     historyCalls++;
     _check();
     final days =
-        {...mine.keys, ...theirs.keys}
-            .where((d) => d.isBefore(before ?? day))
-            .toList()
+        {
+            ...mine.keys,
+            ...theirs.keys,
+          }.where((d) => d.isBefore(before ?? day)).toList()
           ..sort((a, b) => b.compareTo(a));
     return days.take(limit).map(view).toList();
   }

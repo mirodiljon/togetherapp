@@ -144,7 +144,8 @@ class SupabaseDailyQuestionApi implements DailyQuestionApi {
 
   final SupabaseClient _client;
 
-  static String _day(DateTime day) => DateFormat('yyyy-MM-dd', 'en').format(day);
+  static String _day(DateTime day) =>
+      DateFormat('yyyy-MM-dd', 'en').format(day);
 
   @override
   Future<DailyQuestion?> today() async {

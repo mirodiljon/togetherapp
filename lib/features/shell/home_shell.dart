@@ -12,6 +12,7 @@ import '../../core/widgets/empty_state_widget.dart';
 import '../location/location_screen.dart';
 import '../location/location_sharing_service.dart';
 import '../daily_question/daily_question_screen.dart';
+import '../dates/dates_screen.dart';
 import '../diary/diary_screen.dart';
 import '../chat/together_v3_chat.dart';
 import '../home/together_v3_home.dart';
@@ -104,7 +105,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       partnerId: _session.partnerId,
       myId: _session.userId,
     );
-    _extras.update(coupleId: _session.coupleId);
+    _extras.update(coupleId: _session.coupleId, userId: _session.userId);
   }
 
   static const _kindOf = {
@@ -115,7 +116,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   };
 
   void _onFeatures() {
-    _extras.update(coupleId: _session.coupleId);
+    _extras.update(coupleId: _session.coupleId, userId: _session.userId);
     _notifications.setHiddenKinds({
       for (final MapEntry(key: feature, value: kind) in _kindOf.entries)
         if (!widget.features.isActive(feature)) kind,
@@ -229,7 +230,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         content: Text(
           tr(
             context,
-            uz: 'Joylashuv ulashish ham to‘xtaydi. Yozishmalaringiz saqlanib '
+            uz:
+                'Joylashuv ulashish ham to‘xtaydi. Yozishmalaringiz saqlanib '
                 'qoladi.',
             en: 'Location sharing stops too. Your messages stay saved.',
           ),
@@ -274,6 +276,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             case AppNotificationKind.question:
               _openDailyQuestion();
             case AppNotificationKind.date:
+              _openDates();
             case AppNotificationKind.thinking:
             case AppNotificationKind.wish:
             case AppNotificationKind.other:
@@ -294,6 +297,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         partnerName: _partnerName(context),
       ),
     );
+  }
+
+  void _openDates() {
+    final dates = _extras.dates;
+    if (dates == null) return;
+    _notifications.markRead(AppNotificationKind.date);
+    _push((_) => DatesScreen(controller: dates));
   }
 
   String _partnerName(BuildContext context) =>
@@ -397,6 +407,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               partnerName: partnerName,
               onOpen: _openDailyQuestion,
             ),
+          if (_extras.dates case final dates?)
+            DatesCard(controller: dates, onOpen: _openDates),
         ],
       ),
       // The keys start a tab over when the pair changes, so it can't keep

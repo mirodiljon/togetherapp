@@ -45,6 +45,7 @@ ko‘rinadi (`supabase/README.md`ga qarang):
 
 - Kun savoli: har kuni ikkalangizga bitta savol. Juftingizning javobi siz ham
   yozganingizdan keyin ochiladi, buni bazaning o‘zi nazorat qiladi
+- Muhim sanalar: tug‘ilgan kun, yillik va boshqa kunlargacha necha kun qolgani
 
 Fon rejimidagi push bildirishnomalar (FCM/APNs) hali yo‘q; hozirgi bildirishnoma
 oqimi ilova ochiq paytdagi Realtime va UI bilan cheklangan. Presence taxminiy:

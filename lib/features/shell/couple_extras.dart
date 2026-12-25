@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/features.dart';
+import '../dates/important_date.dart';
 import '../daily_question/daily_question_controller.dart';
 import '../notifications/app_notifications_controller.dart';
 
@@ -17,28 +18,38 @@ class CoupleExtras {
 
   String? _coupleId;
   DailyQuestionController? _daily;
+  DatesController? _dates;
 
   DailyQuestionController? get daily => _daily;
+  DatesController? get dates => _dates;
 
   /// Call it when the pair or a switch changes.
-  void update({required String? coupleId}) {
+  void update({required String? coupleId, required String? userId}) {
     if (coupleId != _coupleId) {
       _close();
       _coupleId = coupleId;
     }
     bool wanted(AppFeature feature) =>
-        coupleId != null && _features.isActive(feature);
+        coupleId != null && userId != null && _features.isActive(feature);
 
     _daily = _keep(
       _daily,
       wanted(AppFeature.dailyQuestion),
-      () => DailyQuestionController(SupabaseDailyQuestionApi(_client))..reload(),
+      () =>
+          DailyQuestionController(SupabaseDailyQuestionApi(_client))..reload(),
+    );
+    _dates = _keep(
+      _dates,
+      wanted(AppFeature.importantDates),
+      () => DatesController(
+        supabaseDates(_client, coupleId: coupleId!, userId: userId!),
+      )..start(),
     );
   }
 
   /// After the app comes back, or when the person pulls the page down.
   Future<void> reload() async {
-    await Future.wait([?_daily?.reload()]);
+    await Future.wait([?_daily?.reload(), ?_dates?.reload()]);
   }
 
   /// Something new arrived from the partner.
@@ -64,6 +75,8 @@ class CoupleExtras {
   void _close() {
     _daily?.dispose();
     _daily = null;
+    _dates?.dispose();
+    _dates = null;
   }
 
   void dispose() => _close();
