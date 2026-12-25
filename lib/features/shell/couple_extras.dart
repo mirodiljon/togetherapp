@@ -19,9 +19,15 @@ class CoupleExtras {
   String? _coupleId;
   DailyQuestionController? _daily;
   DatesController? _dates;
+  bool _thinking = false;
 
   DailyQuestionController? get daily => _daily;
   DatesController? get dates => _dates;
+
+  /// Whether the "thinking of you" button is there.
+  bool get canSendThinking => _thinking;
+
+  Future<void> sendThinking() => _client.rpc<void>('send_thinking_of_you');
 
   /// Call it when the pair or a switch changes.
   void update({required String? coupleId, required String? userId}) {
@@ -45,6 +51,7 @@ class CoupleExtras {
         supabaseDates(_client, coupleId: coupleId!, userId: userId!),
       )..start(),
     );
+    _thinking = wanted(AppFeature.thinkingOfYou);
   }
 
   /// After the app comes back, or when the person pulls the page down.

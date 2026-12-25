@@ -10,6 +10,7 @@
 | `migrations/20261226100000_new_features_base.sql` | Lets the app ask which newer parts this server has, and allows their kinds of notification. Changes no row. |
 | `migrations/20261226100100_daily_question.sql` | The daily question: 100 questions and three new tables. The partner's answer is given out only after one's own is stored. |
 | `migrations/20261226100200_important_dates.sql` | One new table for birthdays, anniversaries and other days. Both people of a pair can change it. |
+| `migrations/20261226100300_thinking_of_you.sql` | One function and one index. A tap reaches only the partner, at most once in half a minute and fifty times a day. |
 | `functions/couple-storage-cleanup/` | Deletes a pair's files and then the pair, after both people agreed to end it. Not switched on yet, see below. |
 | `migrations_archive/` | Older files, kept for reading only. Never run them. |
 | `tests/local/` | Tests on a throw-away database. |

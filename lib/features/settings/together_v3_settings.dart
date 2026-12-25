@@ -186,6 +186,7 @@ class SettingsV3Screen extends StatelessWidget {
   static const _switchable = [
     AppFeature.dailyQuestion,
     AppFeature.importantDates,
+    AppFeature.thinkingOfYou,
   ];
 
   List<Widget> _privacy(BuildContext context) {
@@ -449,6 +450,17 @@ class _FeatureItem extends StatelessWidget {
             context,
             uz: 'Tug‘ilgan kun va yillikkacha necha kun qolganini ko‘rsatadi.',
             en: 'Shows how many days are left to birthdays and anniversaries.',
+          ),
+        ),
+        AppFeature.thinkingOfYou => (
+          Icons.favorite_border_rounded,
+          tr(context, uz: 'Seni o‘yladim', en: 'Thinking of you'),
+          tr(
+            context,
+            uz: 'Bir bosishda juftingizning telefoni titraydi. '
+                'O‘chirsangiz, undan kelgani ham ko‘rinmaydi.',
+            en: 'One tap makes your partner’s phone vibrate. Switched off, '
+                'theirs don’t show here either.',
           ),
         ),
         _ => (Icons.extension_outlined, feature.name, ''),

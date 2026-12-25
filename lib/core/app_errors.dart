@@ -85,6 +85,18 @@ String friendlyErrorFor(String languageCode, Object error) {
       'Both answers are open, so they can’t be changed any more.',
     );
   }
+  if (message.contains('wait half a minute')) {
+    return t(
+      'Hozirgina yubordingiz. Yarim daqiqadan keyin yana yuborsa bo‘ladi.',
+      'You just sent one. You can send another in half a minute.',
+    );
+  }
+  if (message.contains('daily limit is reached')) {
+    return t(
+      'Bugun juda ko‘p yubordingiz. Ertaga yana yuborsangiz bo‘ladi.',
+      'You have sent a lot today. You can send more tomorrow.',
+    );
+  }
   if (message.contains('exceeded the maximum allowed size') ||
       message.contains('payload too large')) {
     return t('Fayl juda katta.', 'The file is too large.');

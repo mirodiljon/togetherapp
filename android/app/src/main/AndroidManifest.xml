@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- "Seni o'yladim" makes the phone beat like a heart. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:label="Together"

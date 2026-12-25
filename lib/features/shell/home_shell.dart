@@ -26,6 +26,9 @@ import '../presence/presence_controller.dart';
 import '../profile/together_v3_edit_profile.dart';
 import '../profile/together_v3_profile.dart';
 import '../settings/together_v3_settings.dart';
+import '../thinking/heart_moment.dart';
+import '../thinking/heart_watcher.dart';
+import '../thinking/thinking_button.dart';
 import 'couple_extras.dart';
 import 'session_controller.dart';
 
@@ -64,6 +67,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     widget.features,
   );
 
+  late final HeartWatcher _hearts = HeartWatcher(
+    _notifications,
+    canShow: () => mounted && _isResumed && _session.isPaired,
+    show: () => showHeartMoment(context, partnerName: _partnerName(context)),
+  );
+  bool _isResumed = true;
+
   HomeTab _tab = HomeTab.home;
 
   /// A tab is built when it is first opened, not all five at start-up.
@@ -79,6 +89,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _session.addListener(_onSession);
     widget.features.addListener(_onFeatures);
     _notifications.onNews = _extras.onNews;
+    _notifications.addListener(_hearts.check);
     _onFeatures();
     unawaited(_session.refresh());
     unawaited(widget.features.refresh(supabaseFeatures(widget.client)));
@@ -106,6 +117,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       myId: _session.userId,
     );
     _extras.update(coupleId: _session.coupleId, userId: _session.userId);
+    _hearts.check();
   }
 
   static const _kindOf = {
@@ -127,6 +139,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.resumed:
+        _isResumed = true;
+        _hearts.check();
         _presence.resume();
         _notifications.setVisibleKind(_visibleKind);
         unawaited(_notifications.reload());
@@ -134,6 +148,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         unawaited(_extras.reload());
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
+        _isResumed = false;
         _presence.pause();
         // What arrives while the app is closed has not been seen.
         _notifications.setVisibleKind(null);
@@ -401,6 +416,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         onNotes: () => _openDiary(DiaryTab.private),
         onLocation: () => _select(HomeTab.location),
         cards: [
+          if (_extras.canSendThinking)
+            ThinkingButton(
+              partnerName: partnerName,
+              onSend: _extras.sendThinking,
+            ),
           if (_extras.daily case final daily?)
             DailyQuestionCard(
               controller: daily,
