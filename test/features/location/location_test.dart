@@ -2,13 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
+import 'package:geolocator/geolocator.dart' show LocationAccuracy;
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:together/features/location/location_controller.dart';
+import 'package:together/features/location/location_map.dart';
 import 'package:together/features/location/location_problem.dart';
 import 'package:together/features/location/location_screen.dart';
 import 'package:together/features/location/location_sharing_service.dart';
 import 'package:together/features/location/shared_location.dart';
+import 'package:together/features/location/sharing_loop.dart';
 
 import '../../support/app.dart';
 
@@ -128,15 +131,98 @@ void main() {
     });
   });
 
-  test('standing still sends one update a minute, moving sends at once', () {
-    const soon = Duration(seconds: 20);
-    expect(shouldPublish(movedMeters: null, sinceLast: soon), isTrue);
-    expect(shouldPublish(movedMeters: 3, sinceLast: soon), isFalse);
-    expect(shouldPublish(movedMeters: 30, sinceLast: soon), isTrue);
-    expect(
-      shouldPublish(movedMeters: 3, sinceLast: const Duration(seconds: 60)),
-      isTrue,
-    );
+  group('SharingLoop', () {
+    late DateTime now;
+    late Fix here;
+    late double roughAccuracy;
+    late List<LocationAccuracy> looks;
+    late List<Fix> sent;
+    late bool offline;
+    late SharingLoop loop;
+
+    setUp(() {
+      now = noon;
+      here = const Fix(41.3, 69.2, accuracy: 8);
+      roughAccuracy = 30;
+      looks = [];
+      sent = [];
+      offline = false;
+      loop = SharingLoop(
+        now: () => now,
+        find: (accuracy) async {
+          looks.add(accuracy);
+          return accuracy == LocationAccuracy.high
+              ? here
+              : Fix(here.latitude, here.longitude, accuracy: roughAccuracy);
+        },
+        send: (fix) async {
+          if (offline) throw Exception('offline');
+          sent.add(fix);
+        },
+      );
+    });
+
+    /// The service wakes up every 20 seconds.
+    Future<void> run(Duration time, {void Function()? before}) async {
+      for (var i = 0; i < time.inSeconds ~/ 20; i++) {
+        before?.call();
+        try {
+          await loop.step();
+        } on Exception {
+          // The service reports it and tries again.
+        }
+        now = now.add(const Duration(seconds: 20));
+      }
+    }
+
+    int looksFor(LocationAccuracy accuracy) =>
+        looks.where((look) => look == accuracy).length;
+
+    test('an hour on the sofa hardly uses the satellites', () async {
+      await run(const Duration(hours: 1));
+      // Looking every time would be 180.
+      expect(looksFor(LocationAccuracy.high), 4);
+      expect(looksFor(LocationAccuracy.medium), 58);
+      expect(sent, hasLength(60));
+    });
+
+    test('a walk is followed all the way', () async {
+      await run(
+        const Duration(minutes: 10),
+        before: () => here = Fix(here.latitude + 0.0003, 69.2, accuracy: 8),
+      );
+      expect(sent, hasLength(30));
+      expect(sent.last.latitude, here.latitude);
+      expect(looksFor(LocationAccuracy.medium), 0);
+    });
+
+    test('leaving after a rest is noticed within a minute', () async {
+      await run(const Duration(minutes: 10));
+      expect(loop.isResting, isTrue);
+      final looked = looksFor(LocationAccuracy.high);
+      here = const Fix(41.302, 69.2, accuracy: 8);
+      await run(const Duration(minutes: 1));
+      expect(sent.last.latitude, 41.302);
+      expect(looksFor(LocationAccuracy.high), greaterThan(looked));
+      expect(loop.isResting, isFalse);
+    });
+
+    test('a guess by phone masts is never sent', () async {
+      roughAccuracy = 1500;
+      await run(const Duration(minutes: 10));
+      expect(sent.map((fix) => fix.accuracy).toSet(), {8});
+    });
+
+    test('a lost message is tried again at the next step', () async {
+      await run(const Duration(minutes: 5));
+      final before = sent.length;
+      offline = true;
+      await run(const Duration(minutes: 1));
+      expect(sent, hasLength(before));
+      offline = false;
+      await run(const Duration(seconds: 20));
+      expect(sent, hasLength(before + 1));
+    });
   });
 
   group('LocationController', () {
@@ -238,7 +324,7 @@ void main() {
     });
   });
 
-  group('LocationScreen without a map key', () {
+  group('LocationScreen', () {
     late FakeFeed feed;
     late FakeSharing sharing;
 
@@ -247,24 +333,31 @@ void main() {
       sharing = FakeSharing();
     });
 
-    Future<void> open(WidgetTester tester, {String language = 'uz'}) async {
+    Future<void> open(
+      WidgetTester tester, {
+      String language = 'uz',
+      bool shown = true,
+    }) async {
       await tester.pumpWidget(
         testApp(
           language: language,
-          Scaffold(
-            body: LocationScreen(
-              client: SupabaseClient(
-                'http://localhost',
-                'key',
-                authOptions: const AuthClientOptions(autoRefreshToken: false),
+          TickerMode(
+            enabled: shown,
+            child: Scaffold(
+              body: LocationScreen(
+                client: SupabaseClient(
+                  'http://localhost',
+                  'key',
+                  authOptions: const AuthClientOptions(autoRefreshToken: false),
+                ),
+                coupleId: 'couple',
+                userId: 'me',
+                userName: 'Mirodil',
+                partnerName: 'Laylo',
+                feed: feed,
+                sharing: sharing,
+                tiles: const SizedBox.expand(),
               ),
-              coupleId: 'couple',
-              userId: 'me',
-              userName: 'Mirodil',
-              partnerName: 'Laylo',
-              feed: feed,
-              sharing: sharing,
-              hasMap: () async => false,
             ),
           ),
         ),
@@ -296,6 +389,8 @@ void main() {
       expect(sharing.calls, ['start uz']);
       expect(find.text('Jonli, hozir'), findsNWidgets(2));
       expect(find.text('Orangizda 1.1 km'), findsOneWidget);
+      expect(find.bySemanticsLabel('Laylo. Jonli, hozir'), findsOneWidget);
+      expect(find.bySemanticsLabel('Siz. Jonli, hozir'), findsOneWidget);
       expect(find.textContaining('gacha ko‘rinadi'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
@@ -318,6 +413,96 @@ void main() {
       expect(find.textContaining('Location is off'), findsOneWidget);
       await tester.tap(find.text('Settings'));
       expect(sharing.calls, ['start en', 'settings gpsOff']);
+    });
+
+    Offset pin(WidgetTester tester, String label) =>
+        tester.getCenter(find.bySemanticsLabel(label));
+
+    testWidgets('both people stay in view, and names OpenStreetMap', (
+      tester,
+    ) async {
+      useSmallPhone(tester);
+      final now = DateTime.now();
+      feed.rows = [
+        at('me', now),
+        at('you', now, point: const LatLng(41.36, 69.28)),
+      ];
+      await open(tester);
+      await tester.pumpAndSettle();
+      final map = tester.getRect(find.byType(LocationMap));
+      final top = tester.getRect(find.textContaining('Orangizda')).bottom;
+      Rect free() => Rect.fromLTRB(map.left, top, map.right, map.bottom);
+      const laylo = 'Laylo. Jonli, hozir';
+      expect(free().contains(pin(tester, laylo)), isTrue);
+      expect(free().contains(pin(tester, 'Siz. Jonli, hozir')), isTrue);
+      expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+
+      feed.onMoved!(at('you', now, point: const LatLng(41.5, 69.5)));
+      await tester.pumpAndSettle();
+      expect(free().contains(pin(tester, laylo)), isTrue);
+    });
+
+    testWidgets('a map moved by hand is left alone until the button', (
+      tester,
+    ) async {
+      useSmallPhone(tester);
+      final now = DateTime.now();
+      feed.rows = [at('you', now)];
+      await open(tester);
+      await tester.pumpAndSettle();
+      const laylo = 'Laylo. Jonli, hozir';
+      final start = pin(tester, laylo);
+      expect(find.byTooltip('Joylashuvga qaytish'), findsNothing);
+      await tester.dragFrom(
+        tester.getRect(find.byType(LocationMap)).centerLeft +
+            const Offset(20, 60),
+        const Offset(60, 40),
+      );
+      await tester.pumpAndSettle();
+      final dragged = pin(tester, laylo);
+      expect((dragged - start).distance, greaterThan(20));
+
+      feed.onMoved!(at('you', now, point: const LatLng(41.3001, 69.2)));
+      await tester.pumpAndSettle();
+      expect((pin(tester, laylo) - dragged).distance, lessThan(20));
+
+      await tester.tap(find.byTooltip('Joylashuvga qaytish'));
+      await tester.pumpAndSettle();
+      expect((pin(tester, laylo) - start).distance, lessThan(25));
+      expect(find.byTooltip('Joylashuvga qaytish'), findsNothing);
+    });
+
+    testWidgets('a pin glides to its new place', (tester) async {
+      useSmallPhone(tester);
+      final now = DateTime.now();
+      feed.rows = [at('you', now)];
+      await open(tester);
+      await tester.pumpAndSettle();
+      const laylo = 'Laylo. Jonli, hozir';
+      final start = pin(tester, laylo);
+      feed.onMoved!(at('you', now, point: const LatLng(41.3004, 69.2)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      final halfway = pin(tester, laylo);
+      await tester.pumpAndSettle();
+      final end = pin(tester, laylo);
+      expect(halfway.dy, lessThan(start.dy));
+      expect(end.dy, lessThan(halfway.dy));
+    });
+
+    testWidgets('behind another tab it neither listens nor asks', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(feed.onMoved, isNotNull);
+      await open(tester, shown: false);
+      expect(feed.onMoved, isNull);
+      final loads = feed.loads;
+      await tester.pump(const Duration(minutes: 5));
+      expect(feed.loads, loads);
+      await open(tester);
+      expect(feed.onMoved, isNotNull);
+      expect(feed.loads, loads + 1);
     });
 
     testWidgets('a failed load can be tried again', (tester) async {

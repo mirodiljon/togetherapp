@@ -65,7 +65,8 @@ When you are paired, your partner can see:
 
 ### 4.2 With Third Parties
 - **Supabase**: Authentication, database, storage, and realtime services. Data is processed according to Supabase's privacy policy.
-- **Google Maps**: Map display and location services. API key usage is restricted to the Together app.
+- **OpenStreetMap**: The pictures of the map. While the map is open, OpenStreetMap's server receives your IP address and which area of the map is shown. It does not receive your name, your account or your partner's position.
+- **Android / Google Play services**: Finding your phone's position.
 - We do NOT sell your personal data to third parties.
 
 ## 5. Data Storage and Security

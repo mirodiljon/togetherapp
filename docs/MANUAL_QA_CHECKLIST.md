@@ -16,7 +16,7 @@
 3. Enable developer options / USB debugging for logcat capture (Android).
 4. Disable battery optimization for the app (Android) to allow background location.
 5. Grant all requested permissions when prompted (location, camera, microphone, notifications).
-6. Confirm Google Maps API key is configured (map tiles render, no watermark).
+6. Confirm the map shows streets and the OpenStreetMap credit (no key is needed).
 
 ### Required Devices
 - Android: Samsung SM-X205 (or equivalent mid-range Android 12+).
@@ -235,7 +235,7 @@ Steps:
 1. Install release AAB (Android) / IPA (iOS) on a clean device with no prior install.
 2. Launch; verify no crash.
 3. Complete Test 1 onboarding on this build.
-4. Verify map tiles render (Google Maps key present).
+4. Verify map tiles render.
 5. Verify no debug banners / dev menus.
 
 Expected: Release build installs, runs, and passes smoke onboarding.

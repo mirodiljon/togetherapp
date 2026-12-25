@@ -11,10 +11,11 @@ import '../../core/localization.dart';
 import '../../core/media_files.dart';
 import '../../core/theme/together_colors.dart';
 import '../../core/theme/together_typography.dart';
-import '../../core/widgets/gradient_background.dart';
+import '../../core/widgets/empty_state_widget.dart';
 import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/glass_loading.dart';
-import '../../core/widgets/empty_state_widget.dart';
+import '../../core/widgets/gradient_background.dart';
+import '../../core/widgets/photo_app_bar.dart';
 
 /// Shared private photo memories for the pair.
 ///
@@ -776,6 +777,13 @@ class _MemoryImage extends StatelessWidget {
   }
 }
 
+/// What a screen reader says for a photo.
+String _photoLabel(BuildContext context, Map<String, dynamic> memory) {
+  final caption = memory['caption']?.toString() ?? '';
+  final photo = tr(context, uz: 'Rasm', en: 'Photo');
+  return caption.isEmpty ? photo : '$photo: $caption';
+}
+
 class _FeaturedMemoryCard extends StatelessWidget {
   final Map<String, dynamic> memory;
   final Future<String?> signedUrlFuture;
@@ -792,43 +800,49 @@ class _FeaturedMemoryCard extends StatelessWidget {
     final caption = memory['caption']?.toString() ?? '';
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      child: GestureDetector(
-        onTap: onTap,
-        child: GlassCard(
-          padding: EdgeInsets.zero,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Stack(
-              children: [
-                _MemoryImage(
-                  signedUrlFuture: signedUrlFuture,
-                  width: double.infinity,
-                  height: 220,
-                  cacheWidth: 1080,
-                ),
-                if (caption.isNotEmpty)
-                  Positioned(
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.bottomCenter,
-                          end: Alignment.topCenter,
-                          colors: [Colors.black54, Colors.transparent],
+      child: Semantics(
+        button: true,
+        label: _photoLabel(context, memory),
+        child: GestureDetector(
+          onTap: onTap,
+          child: GlassCard(
+            padding: EdgeInsets.zero,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Stack(
+                children: [
+                  _MemoryImage(
+                    signedUrlFuture: signedUrlFuture,
+                    width: double.infinity,
+                    height: 220,
+                    cacheWidth: 1080,
+                  ),
+                  if (caption.isNotEmpty)
+                    Positioned(
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.bottomCenter,
+                            end: Alignment.topCenter,
+                            colors: [Colors.black54, Colors.transparent],
+                          ),
+                        ),
+                        child: ExcludeSemantics(
+                          child: Text(
+                            caption,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white),
+                          ),
                         ),
                       ),
-                      child: Text(
-                        caption,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white),
-                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -865,7 +879,15 @@ class _V3MemoryCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            _MemoryImage(signedUrlFuture: signedUrlFuture, cacheWidth: 480),
+            Semantics(
+              button: true,
+              label: _photoLabel(context, memory),
+              onTap: onTap,
+              child: _MemoryImage(
+                signedUrlFuture: signedUrlFuture,
+                cacheWidth: 480,
+              ),
+            ),
             Positioned(
               top: 2,
               right: 2,
@@ -943,11 +965,7 @@ class _MemoryDetailsScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        title: Text(caption, maxLines: 1, overflow: TextOverflow.ellipsis),
-      ),
+      appBar: PhotoAppBar(title: caption),
       body: Column(
         children: [
           Expanded(

@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/supabase_config.dart';
 import 'location_problem.dart';
+import 'sharing_loop.dart';
 
 /// The server stops showing a location one hour after sharing was started.
 const sharingLifetime = Duration(hours: 1);
@@ -85,11 +86,13 @@ class LocationSharingService implements LocationSharing {
   @override
   Future<void> start({required String languageCode}) async {
     await _checkPermissions();
-    final position = await _currentPosition();
-    final token = await _freshToken();
+    // Both take seconds on a weak connection, so they run side by side.
+    final freshToken = _freshToken()..ignore();
+    final fix = await _firstFix();
+    final token = await freshToken;
     await _client.rpc<void>('start_my_location_sharing');
     try {
-      await _publish(_client, position);
+      await _publish(_client, fix);
     } catch (_) {
       await _client.rpc<void>('stop_my_location_sharing');
       rethrow;
@@ -132,7 +135,7 @@ class LocationSharingService implements LocationSharing {
     final token = await _freshToken();
     await _client.rpc<void>('start_my_location_sharing');
     if (kIsWeb) {
-      await _publish(_client, await _currentPosition());
+      await _publish(_client, await _findFix(LocationAccuracy.high));
       _startWebTimer();
     } else {
       // The service sends its position right away and counts a new hour.
@@ -216,6 +219,10 @@ class LocationSharingService implements LocationSharing {
 
   void _startWebTimer() {
     final until = DateTime.now().add(sharingLifetime);
+    final loop = SharingLoop(
+      find: _findFix,
+      send: (fix) => _publish(_client, fix),
+    );
     var busy = false;
     _webTimer?.cancel();
     _webTimer = Timer.periodic(const Duration(seconds: 20), (_) async {
@@ -227,8 +234,7 @@ class LocationSharingService implements LocationSharing {
           if (!_events.isClosed) _events.add(LocationProblem.expired);
           return;
         }
-        await _publish(_client, await _currentPosition());
-        if (!_events.isClosed) _events.add(null);
+        if (await loop.step() && !_events.isClosed) _events.add(null);
       } on LocationException catch (error) {
         if (!_events.isClosed) _events.add(error.problem);
       } catch (_) {
@@ -256,13 +262,37 @@ class LocationSharingService implements LocationSharing {
   }
 }
 
-Future<Position> _currentPosition() async {
+/// The position for the first message. One from the last minute is there at
+/// once, and the service sends a new one right after.
+Future<Fix> _firstFix() async {
+  if (!kIsWeb) {
+    try {
+      final known = await Geolocator.getLastKnownPosition();
+      if (known != null &&
+          known.accuracy <= 100 &&
+          DateTime.now().difference(known.timestamp).abs() <
+              const Duration(minutes: 1)) {
+        return Fix(known.latitude, known.longitude, accuracy: known.accuracy);
+      }
+    } on Exception catch (error) {
+      if (kDebugMode) debugPrint('Last known position: $error');
+    }
+  }
+  return _findFix(LocationAccuracy.high);
+}
+
+Future<Fix> _findFix(LocationAccuracy accuracy) async {
   try {
-    return await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        timeLimit: Duration(seconds: 18),
+    final position = await Geolocator.getCurrentPosition(
+      locationSettings: LocationSettings(
+        accuracy: accuracy,
+        timeLimit: const Duration(seconds: 18),
       ),
+    );
+    return Fix(
+      position.latitude,
+      position.longitude,
+      accuracy: position.accuracy,
     );
   } on LocationServiceDisabledException {
     throw const LocationException(LocationProblem.gpsOff);
@@ -273,25 +303,12 @@ Future<Position> _currentPosition() async {
   }
 }
 
-Future<void> _publish(SupabaseClient client, Position position) {
+Future<void> _publish(SupabaseClient client, Fix fix) {
   return client.rpc<void>(
     'update_my_location',
-    params: {
-      'p_latitude': position.latitude,
-      'p_longitude': position.longitude,
-    },
+    params: {'p_latitude': fix.latitude, 'p_longitude': fix.longitude},
   );
 }
-
-/// Whether a position is worth sending. Standing still, one update a minute
-/// keeps the partner's "live" sign without using data and battery.
-bool shouldPublish({
-  required double? movedMeters,
-  required Duration sinceLast,
-}) =>
-    movedMeters == null ||
-    movedMeters >= 15 ||
-    sinceLast >= const Duration(seconds: 55);
 
 @pragma('vm:entry-point')
 void startLocationSharingTask() {
@@ -302,8 +319,10 @@ class _LocationSharingTaskHandler extends TaskHandler {
   SupabaseClient? _client;
   String? _token;
   DateTime _until = DateTime.now().add(sharingLifetime);
-  Position? _lastSent;
-  DateTime _lastSentAt = DateTime.fromMillisecondsSinceEpoch(0);
+  late final _loop = SharingLoop(
+    find: _findFix,
+    send: (fix) => _publish(_client!, fix),
+  );
   bool _publishing = false;
 
   void _tell(LocationProblem? problem) =>
@@ -341,7 +360,7 @@ class _LocationSharingTaskHandler extends TaskHandler {
     if (token is! String) return;
     _token = token;
     _until = DateTime.now().add(sharingLifetime);
-    _lastSent = null;
+    _loop.restart();
     unawaited(_step());
   }
 
@@ -359,22 +378,7 @@ class _LocationSharingTaskHandler extends TaskHandler {
         await _end(LocationProblem.expired);
         return;
       }
-      final position = await _currentPosition();
-      final last = _lastSent;
-      final moved = last == null
-          ? null
-          : Geolocator.distanceBetween(
-              last.latitude,
-              last.longitude,
-              position.latitude,
-              position.longitude,
-            );
-      final sinceLast = DateTime.now().difference(_lastSentAt);
-      if (!shouldPublish(movedMeters: moved, sinceLast: sinceLast)) return;
-      await _publish(client, position);
-      _lastSent = position;
-      _lastSentAt = DateTime.now();
-      _tell(null);
+      if (await _loop.step()) _tell(null);
     } on LocationException catch (error) {
       if (error.problem == LocationProblem.denied) {
         await _end(LocationProblem.denied);

@@ -5,6 +5,7 @@ import '../../core/localization.dart';
 import '../../core/theme/together_colors.dart';
 import '../../core/theme/together_typography.dart';
 import '../../core/widgets/person_avatar.dart';
+import '../../core/widgets/photo_app_bar.dart';
 import 'chat_controller.dart';
 import 'voice/voice_player.dart';
 import 'voice/voice_recording.dart';
@@ -565,10 +566,8 @@ class ChatImageViewer extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        title: Text(tr(context, uz: 'Rasm', en: 'Photo')),
+      appBar: PhotoAppBar(
+        title: tr(context, uz: 'Rasm', en: 'Photo'),
       ),
       body: InteractiveViewer(
         maxScale: 5,

@@ -32,6 +32,8 @@ va rozilikka asoslangan joylashuv ulashishni ko‘zda tutadi.
 - Ilova ochiq paytdagi yangi xabar va kundalik yozuvlari uchun ichki
   bildirishnomalar
 - Joylashuvni foydalanuvchining aniq roziligi bilan ulashish
+- Ikkovingiz bitta xaritada (OpenStreetMap, kalitsiz va bepul) va oradagi
+  masofa
 - Eskirgan joylashuvni alohida ko‘rsatish
 - Android’da joylashuv ulashilayotganda doimiy bildirishnoma
 - Joylashuv har safar ko‘pi bilan 1 soatga ulashiladi, keyin o‘zi to‘xtaydi
@@ -116,29 +118,27 @@ va Database Webhook deploy/sozlanishi shart; aks holda xususiy fayllar
 saqlanib qoladi va ikkala odam ham qayta juftlana olmaydi. Tartibi
 [supabase/README.md](supabase/README.md) faylida.
 
-Xarita Google Maps’dan foydalanadi. Google Maps Platform’da Android uchun
-**Maps SDK for Android**, web uchun **Maps JavaScript API** yoqilib, API key’lar
-ilova imzosi va ruxsat etilgan web manzillar bilan cheklanishi kerak.
+Xarita OpenStreetMap’dan olinadi: kalit, billing hisobi va to‘lov kerak emas.
+Uning serverini ko‘ngillilar yuritadi, shuning uchun ilova o‘z nomini aytadi,
+yuklangan joylarni telefonda saqlaydi, bir vaqtda ko‘pi bilan ikkita rasm
+yuklaydi va xaritada “© OpenStreetMap contributors” yozuvini ko‘rsatadi. Bu
+yozuvni olib tashlamang. Xarita ochiq paytda o‘sha serverga IP manzil va
+xaritaning qaysi joyi ko‘rilayotgani boradi, ism va akkaunt bormaydi.
 
-- Android: `GOOGLE_MAPS_API_KEY=your-key` ni `android/local.properties` ga
-  qo‘shing.
-- Web: `web/index.html` ichidagi `__GOOGLE_MAPS_API_KEY_PLACEHOLDER__` qiymatini
-  almashtirib, ilovani
-  `--dart-define=GOOGLE_MAPS_API_KEY=your-key` bilan ishga tushiring.
+Boshqa server kerak bo‘lsa, kodni o‘zgartirmasdan ko‘rsatiladi:
 
-Google Maps Platform billing hisobini talab qiladi. Oylik bepul foydalanish
-chegarasi bo‘lishi mumkin, ammo undan oshgan xarajat olinadi. Yoqishdan oldin
-joriy narxlarni tekshirib, budjet ogohlantirishlarini sozlang. API key
-bo‘lmasa ilova xarita o‘rniga ikkovingizning holatingizni, oradagi masofani va
-telefondagi xaritani ochadigan tugmani ko‘rsatadi.
+| `--dart-define` | Nima uchun |
+| --- | --- |
+| `SUPABASE_URL`, `PRODUCTION_SUPABASE_KEY` | Baza boshqa serverga ko‘chirilganda |
+| `MAP_TILE_URL` | Xarita boshqa serverdan olinganda, masalan `https://example.com/{z}/{x}/{y}.png` |
+
+Joylashuv yuborilayotganda telefon har 20 soniyada tekshiradi. Bir joyda
+turgan telefon bir daqiqadan keyin sun’iy yo‘ldoshni o‘chirib, faqat Wi-Fi va
+aloqa minoralari bo‘yicha qaraydi. Joy o‘zgarsa, aniq o‘lchashga qaytadi.
 
 Planshetda USB debugging’ni yoqib `flutter run -d <device-id>` buyrug‘ini
-ishlating. Chrome’da quyidagi buyruqdan foydalaning; web geolocation uchun
-HTTPS yoki localhost kerak:
-
-```powershell
-flutter run -d chrome --dart-define=GOOGLE_MAPS_API_KEY=your-key
-```
+ishlating. Chrome’da `flutter run -d chrome` yetarli, joylashuv uchun HTTPS
+yoki localhost kerak.
 
 ## Ishlab chiqish holati
 
