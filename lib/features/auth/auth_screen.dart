@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_errors.dart';
@@ -226,13 +227,9 @@ class _AuthScreenState extends State<AuthScreen> {
                             textCapitalization: TextCapitalization.words,
                             textInputAction: TextInputAction.next,
                             autofillHints: const [AutofillHints.name],
-                            maxLength: 120,
-                            buildCounter: (
-                              _, {
-                              required currentLength,
-                              required isFocused,
-                              required maxLength,
-                            }) => null,
+                            inputFormatters: [
+                              LengthLimitingTextInputFormatter(120),
+                            ],
                             enabled: !_busy,
                             validator: (value) => (value ?? '').trim().isEmpty
                                 ? tr(

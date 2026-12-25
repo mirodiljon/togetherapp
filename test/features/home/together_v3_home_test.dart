@@ -57,27 +57,24 @@ void main() {
   for (final language in ['uz', 'en']) {
     for (final dark in [false, true]) {
       for (final paired in [false, true]) {
-        testWidgets(
-          'fits a small phone with large text '
-          '($language, dark: $dark, paired: $paired)',
-          (tester) async {
-            useSmallPhone(tester, textScale: 1.5);
-            await tester.pumpWidget(
-              testApp(
-                home(
-                  isPaired: paired,
-                  unreadMessages: 120,
-                  userName: 'Muhammadyusufxon Abdurahmonov',
-                  partnerName: 'Robiyaxon Abdurahmonova-Karimova',
-                ),
-                language: language,
-                dark: dark,
+        testWidgets('fits a small phone with large text '
+            '($language, dark: $dark, paired: $paired)', (tester) async {
+          useSmallPhone(tester, textScale: 1.5);
+          await tester.pumpWidget(
+            testApp(
+              home(
+                isPaired: paired,
+                unreadMessages: 120,
+                userName: 'Muhammadyusufxon Abdurahmonov',
+                partnerName: 'Robiyaxon Abdurahmonova-Karimova',
               ),
-            );
-            await tester.pumpAndSettle();
-            expect(tester.takeException(), isNull);
-          },
-        );
+              language: language,
+              dark: dark,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        });
       }
     }
   }

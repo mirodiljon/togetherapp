@@ -85,10 +85,8 @@ class SupabasePairingApi implements PairingApi {
   }
 
   @override
-  Future<void> approve(String requestId) => _client.rpc(
-    'approve_pair_request',
-    params: {'p_request_id': requestId},
-  );
+  Future<void> approve(String requestId) =>
+      _client.rpc('approve_pair_request', params: {'p_request_id': requestId});
 
   @override
   Future<void> reject(String requestId) =>

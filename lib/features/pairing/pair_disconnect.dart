@@ -27,8 +27,8 @@ Future<bool> managePairDisconnect(
       builder: (context) => _DisconnectDialog(
         requestedByMe: status['requested_by_me'] == true,
         requestedByPartner: status['requested_by_partner'] == true,
-        partnerName: partnerName ??
-            tr(context, uz: 'Juftingiz', en: 'Your partner'),
+        partnerName:
+            partnerName ?? tr(context, uz: 'Juftingiz', en: 'Your partner'),
       ),
     );
     if (choice == null || !context.mounted) return false;
@@ -97,7 +97,8 @@ class _DisconnectDialog extends StatelessWidget {
     );
     final consequence = tr(
       context,
-      uz: 'Uzilgach, suhbat, xotiralar va kundalik ikkovingiz uchun ham '
+      uz:
+          'Uzilgach, suhbat, xotiralar va kundalik ikkovingiz uchun ham '
           'yopiladi.',
       en: 'Once it ends, the chat, memories and diary close for both of you.',
     );
@@ -135,9 +136,11 @@ class _DisconnectDialog extends StatelessWidget {
         content: Text(
           tr(
             context,
-            uz: '$partnerName hali rozi bo‘lmadi. So‘rovni qaytarib '
+            uz:
+                '$partnerName hali rozi bo‘lmadi. So‘rovni qaytarib '
                 'olishingiz mumkin.',
-            en: '$partnerName hasn’t agreed yet. You can take your request '
+            en:
+                '$partnerName hasn’t agreed yet. You can take your request '
                 'back.',
           ),
         ),
@@ -156,9 +159,7 @@ class _DisconnectDialog extends StatelessWidget {
       );
     }
     return AlertDialog(
-      title: Text(
-        tr(context, uz: 'Juftlikni uzasizmi?', en: 'End the pair?'),
-      ),
+      title: Text(tr(context, uz: 'Juftlikni uzasizmi?', en: 'End the pair?')),
       content: Text(
         '${tr(context, uz: '$partnerName so‘rovingizni ko‘radi va alohida rozi bo‘lishi kerak.', en: '$partnerName will see your request and has to agree separately.')} $consequence',
       ),
@@ -170,9 +171,7 @@ class _DisconnectDialog extends StatelessWidget {
         FilledButton(
           style: danger,
           onPressed: () => Navigator.pop(context, _Choice.request),
-          child: Text(
-            tr(context, uz: 'So‘rov yuborish', en: 'Send request'),
-          ),
+          child: Text(tr(context, uz: 'So‘rov yuborish', en: 'Send request')),
         ),
       ],
     );

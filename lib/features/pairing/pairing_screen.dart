@@ -205,9 +205,11 @@ class _PairingScreenState extends State<PairingScreen>
         accept && expired
             ? tr(
                 context,
-                uz: 'Kodning 10 daqiqasi tugagan. Yangi kod yarating, juftingiz '
+                uz:
+                    'Kodning 10 daqiqasi tugagan. Yangi kod yarating, juftingiz '
                     'uni qayta kiritsin.',
-                en: 'The code’s 10 minutes are over. Create a new one for your '
+                en:
+                    'The code’s 10 minutes are over. Create a new one for your '
                     'partner to enter.',
               )
             : friendlyError(context, error),
@@ -249,9 +251,11 @@ class _PairingScreenState extends State<PairingScreen>
                 Text(
                   tr(
                     context,
-                    uz: 'Juftlikda faqat ikki kishi bo‘ladi, ulanish uchun '
+                    uz:
+                        'Juftlikda faqat ikki kishi bo‘ladi, ulanish uchun '
                         'ikkovingiz ham rozi bo‘lishingiz kerak.',
-                    en: 'A pair is exactly two people, and both of you have to '
+                    en:
+                        'A pair is exactly two people, and both of you have to '
                         'agree.',
                   ),
                   textAlign: TextAlign.center,
@@ -308,16 +312,14 @@ class _PairingScreenState extends State<PairingScreen>
         children: [
           _heading(
             Icons.favorite_rounded,
+            tr(context, uz: '$name ulanmoqchi', en: '$name wants to connect'),
             tr(
               context,
-              uz: '$name ulanmoqchi',
-              en: '$name wants to connect',
-            ),
-            tr(
-              context,
-              uz: 'Faqat uni tanisangiz qabul qiling: suhbat, rasmlar va '
+              uz:
+                  'Faqat uni tanisangiz qabul qiling: suhbat, rasmlar va '
                   'kundalik umumiy bo‘ladi.',
-              en: 'Accept only if you know them: you will share a chat, photos '
+              en:
+                  'Accept only if you know them: you will share a chat, photos '
                   'and a diary.',
             ),
           ),
@@ -355,10 +357,12 @@ class _PairingScreenState extends State<PairingScreen>
         tr(context, uz: 'So‘rovingiz yuborilgan', en: 'Your request is sent'),
         tr(
           context,
-          uz: 'Juftingiz shu sahifani ochib, qabul qilishi kerak. Kodning '
+          uz:
+              'Juftingiz shu sahifani ochib, qabul qilishi kerak. Kodning '
               'muddati tugagan bo‘lsa, u yangi kod yaratsin yoki siz unga '
               'pastdan kod bering.',
-          en: 'Your partner has to open this page and accept. If the code ran '
+          en:
+              'Your partner has to open this page and accept. If the code ran '
               'out, they can make a new one, or you can give them yours from '
               'below.',
         ),
@@ -394,9 +398,11 @@ class _PairingScreenState extends State<PairingScreen>
             tr(context, uz: 'Kod yaratish', en: 'Create a code'),
             tr(
               context,
-              uz: 'Kodni juftingizga yuboring. U kiritgach, siz shu yerda '
+              uz:
+                  'Kodni juftingizga yuboring. U kiritgach, siz shu yerda '
                   'qabul qilasiz.',
-              en: 'Send it to your partner. Once they enter it, you accept '
+              en:
+                  'Send it to your partner. Once they enter it, you accept '
                   'here.',
             ),
           ),
