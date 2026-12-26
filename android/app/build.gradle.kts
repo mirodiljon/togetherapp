@@ -6,6 +6,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// A second copy of the app, "Together 2", that stands beside the first on the same
+// phone, so that one person can try both sides of a pair:
+//   flutter build apk --release -P secondCopy=true
+val secondCopy = providers.gradleProperty("secondCopy").orNull == "true"
+
 android {
     namespace = "com.example.together"
     compileSdk = flutter.compileSdkVersion
@@ -29,6 +34,15 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        manifestPlaceholders["appLabel"] = if (secondCopy) "Together 2" else "Together"
+        if (secondCopy) applicationIdSuffix = ".second"
+    }
+
+    // The same logo on another colour, to tell the two apart.
+    if (secondCopy) {
+        sourceSets.getByName("debug").res.srcDir("src/second/res")
+        sourceSets.getByName("release").res.srcDir("src/second/res")
     }
 
     buildTypes {

@@ -202,6 +202,11 @@ tekshiradi va sinov APK’sini yig‘adi (`.github/workflows/android-apk.yml`). 
 matnida `[test-release]` bo‘lsa, APK shu repository’ning sinov versiyalariga
 (pre-release) ham qo‘yiladi.
 
+Shu paytda ilovaning ikkinchi nusxasi, “Together 2” ham yig‘iladi
+(`together-2-test-*.apk`). U birinchisi bilan yonma-yon o‘rnatiladi, shunda
+juftlikning ikki tomonini bitta telefonda sinasa bo‘ladi. O‘zingiz yig‘ish uchun:
+`flutter build apk --release -P secondCopy=true`.
+
 Sinov APK’si boshqa kalit bilan imzolangan. Telefonda boshqa joyda yig‘ilgan
 Together bo‘lsa, avval uni o‘chiring.
 

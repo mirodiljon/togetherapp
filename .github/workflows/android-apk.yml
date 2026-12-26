@@ -100,6 +100,21 @@ jobs:
           cp app-arm64-v8a-release.apk "$RUNNER_TEMP/apk/together-test-arm64.apk"
           cp app-armeabi-v7a-release.apk "$RUNNER_TEMP/apk/together-test-arm32.apk"
 
+      # The same app under another name and id. It installs beside the first one,
+      # so both sides of a pair can be tried on a single phone.
+      - name: Build the second copy
+        if: contains(github.event.head_commit.message, '[test-release]')
+        run: |
+          flutter build apk --release --split-per-abi \
+            --target-platform android-arm,android-arm64 \
+            -P secondCopy=true \
+            --build-number="$GITHUB_RUN_NUMBER" \
+            --dart-define=APP_VERSION="1.0.0 (test $GITHUB_RUN_NUMBER, 2)" \
+            --dart-define=PRODUCTION_SUPABASE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+          cd build/app/outputs/flutter-apk
+          cp app-arm64-v8a-release.apk "$RUNNER_TEMP/apk/together-2-test-arm64.apk"
+          cp app-armeabi-v7a-release.apk "$RUNNER_TEMP/apk/together-2-test-arm32.apk"
+
       - name: Describe the APKs
         run: |
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
@@ -107,7 +122,7 @@ jobs:
           ls -l
           sha256sum *.apk | tee SHA256SUMS.txt
           for apk in *.apk; do
-            "$tools/aapt2" dump badging "$apk" | grep -E '^(package|sdkVersion|targetSdkVersion|uses-permission|native-code|launchable-activity)'
+            "$tools/aapt2" dump badging "$apk" | grep -E '^(package|application-label:|sdkVersion|targetSdkVersion|uses-permission|native-code|launchable-activity)'
             "$tools/apksigner" verify --print-certs "$apk"
           done
 
@@ -141,6 +156,8 @@ jobs:
 
           - `together-test-arm64.apk`: for almost every phone and tablet.
           - `together-test-arm32.apk`: only if the first one does not install.
+          - `together-2-test-arm64.apk`: a second copy, "Together 2", that installs beside the first. With both, one phone can play both people of a pair.
+          - `together-2-test-arm32.apk`: the same second copy, only if that one does not install.
 
           Remove an older Together from the phone first if it was built elsewhere: Android does not install over an app with another signature.
           EOF
