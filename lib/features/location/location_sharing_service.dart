@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/phone.dart';
+import 'battery_reader.dart';
 import 'location_problem.dart';
 import 'sharing_loop.dart';
 import 'sharing_pass.dart';
@@ -357,8 +358,15 @@ class LocationSharingService implements LocationSharing {
   void _startWebTimer(SharingPass pass) {
     final loop = SharingLoop(
       find: _findFix,
-      send: (fix, isResting) => pass.send(_client, fix, isResting: isResting),
+      send: (fix, isResting, battery) => pass.send(
+        _client,
+        fix,
+        isResting: isResting,
+        battery: battery.level,
+        charging: battery.isCharging,
+      ),
       canRest: pass.isKey,
+      readBattery: readBattery,
     );
     var busy = false;
     _webTimer?.cancel();
@@ -531,8 +539,15 @@ class _LocationSharingTaskHandler extends TaskHandler {
     _client = client;
     _loop = SharingLoop(
       find: _findFix,
-      send: (fix, isResting) => pass.send(client, fix, isResting: isResting),
+      send: (fix, isResting, battery) => pass.send(
+        client,
+        fix,
+        isResting: isResting,
+        battery: battery.level,
+        charging: battery.isCharging,
+      ),
       canRest: pass.isKey,
+      readBattery: readBattery,
     );
     unawaited(old?.dispose());
     await _step();

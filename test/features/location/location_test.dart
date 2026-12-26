@@ -12,6 +12,7 @@ import 'package:together/features/location/location_problem.dart';
 import 'package:together/features/location/location_screen.dart';
 import 'package:together/features/location/location_sharing_service.dart';
 import 'package:together/features/location/shared_location.dart';
+import 'package:together/features/location/battery_reader.dart';
 import 'package:together/features/location/sharing_loop.dart';
 
 import '../../support/app.dart';
@@ -154,6 +155,23 @@ void main() {
       expect(distanceLabel(1240), '1.2 km');
       expect(distanceLabel(351000), '351 km');
     });
+
+    test('reads the battery when the row carries it', () {
+      final full = SharedLocation.tryParse({
+        ...row(),
+        'battery': 72,
+        'charging': true,
+      })!;
+      expect(full.batteryLevel, 72);
+      expect(full.isCharging, isTrue);
+      final none = SharedLocation.tryParse(row())!;
+      expect(none.batteryLevel, isNull);
+      expect(none.isCharging, isFalse);
+      expect(
+        SharedLocation.tryParse({...row(), 'battery': 150})!.batteryLevel,
+        isNull,
+      );
+    });
   });
 
   group('SharingLoop', () {
@@ -180,7 +198,7 @@ void main() {
               ? here
               : Fix(here.latitude, here.longitude, accuracy: roughAccuracy);
         },
-        send: (fix, isResting) async {
+        send: (fix, isResting, battery) async {
           if (offline) throw Exception('offline');
           sent.add(fix);
         },
@@ -247,6 +265,20 @@ void main() {
       offline = false;
       await run(const Duration(seconds: 20));
       expect(sent, hasLength(before + 1));
+    });
+
+    test('a key sharing reads and sends the battery', () async {
+      final sentBattery = <BatteryReading>[];
+      final keyLoop = SharingLoop(
+        now: () => now,
+        canRest: true,
+        find: (accuracy) async => here,
+        readBattery: () async => const BatteryReading(64, true),
+        send: (fix, isResting, battery) async => sentBattery.add(battery),
+      );
+      await keyLoop.step();
+      expect(sentBattery.single.level, 64);
+      expect(sentBattery.single.isCharging, isTrue);
     });
   });
 

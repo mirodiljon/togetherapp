@@ -30,7 +30,10 @@ class SupabaseLocationFeed implements LocationFeed {
   Future<List<SharedLocation>> load() async {
     final rows = await _client
         .from(_table)
-        .select('user_id, latitude, longitude, updated_at, sharing_expires_at')
+        .select(
+          'user_id, latitude, longitude, updated_at, sharing_expires_at, '
+          'until_stopped, resting, battery, charging',
+        )
         .eq('couple_id', coupleId);
     return [for (final row in rows) ?SharedLocation.tryParse(row)];
   }
@@ -175,7 +178,8 @@ class LocationController extends ChangeNotifier {
     required String languageCode,
     bool untilStopped = false,
   }) => _do(
-    () => _sharing.start(languageCode: languageCode, untilStopped: untilStopped),
+    () =>
+        _sharing.start(languageCode: languageCode, untilStopped: untilStopped),
   );
 
   /// Which background permissions a no-end sharing still needs.

@@ -119,15 +119,26 @@ class SharingPass {
     SupabaseClient client,
     Fix fix, {
     bool isResting = false,
+    int? battery,
+    bool charging = false,
   }) async {
     final place = {'p_latitude': fix.latitude, 'p_longitude': fix.longitude};
     if (!isKey) {
       await client.rpc<void>('update_my_location', params: place);
       return;
     }
+    final params = <String, dynamic>{
+      'p_key': value,
+      ...place,
+      'p_resting': isResting,
+    };
+    if (battery != null) {
+      params['p_battery'] = battery;
+      params['p_charging'] = charging;
+    }
     final isStored = await client.rpc<bool>(
       'share_location_with_key',
-      params: {'p_key': value, ...place, 'p_resting': isResting},
+      params: params,
     );
     if (!isStored) throw const LocationException(LocationProblem.notAllowed);
   }

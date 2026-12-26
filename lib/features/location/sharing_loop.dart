@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
+import 'battery_reader.dart';
 import 'shared_location.dart' show restingStaleAfter;
 
 /// A position as the phone found it.
@@ -39,11 +40,16 @@ class SharingLoop {
     required this._find,
     required this._send,
     this._canRest = false,
+    this._readBattery,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
   final Future<Fix> Function(LocationAccuracy accuracy) _find;
-  final Future<void> Function(Fix fix, bool isResting) _send;
+  final Future<void> Function(Fix fix, bool isResting, BatteryReading battery)
+  _send;
+
+  /// Reads the phone's battery for the partner to see, when it can.
+  final Future<BatteryReading> Function()? _readBattery;
 
   /// Whether the server understands "it lies still".
   final bool _canRest;
@@ -118,7 +124,10 @@ class SharingLoop {
     // On a weak connection a request can hang for minutes. A newer position is
     // worth more than waiting for it.
     final rests = _canRest && isResting;
-    await _send(fix, rests).timeout(const Duration(seconds: 15));
+    final battery = _canRest && _readBattery != null
+        ? await _readBattery()
+        : BatteryReading.unknown;
+    await _send(fix, rests, battery).timeout(const Duration(seconds: 15));
     _toldResting = rests;
     _last = fix;
     _lastSentAt = _now();

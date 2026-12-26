@@ -340,6 +340,55 @@ String _stateText(
       : tr(context, uz: 'Jonli, $ago', en: 'Live, $ago');
 }
 
+/// The partner's battery, so a phone going quiet reads as a flat battery and
+/// not as something wrong.
+class _BatteryPill extends StatelessWidget {
+  const _BatteryPill({required this.level, required this.charging});
+
+  final int level;
+  final bool charging;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final low = level <= 15 && !charging;
+    final color = low
+        ? theme.colorScheme.error
+        : theme.colorScheme.onSurfaceVariant;
+    final icon = charging
+        ? Icons.battery_charging_full_rounded
+        : switch (level) {
+            >= 85 => Icons.battery_full_rounded,
+            >= 55 => Icons.battery_5_bar_rounded,
+            >= 30 => Icons.battery_3_bar_rounded,
+            >= 15 => Icons.battery_2_bar_rounded,
+            _ => Icons.battery_alert_rounded,
+          };
+    return Semantics(
+      label: tr(
+        context,
+        uz: 'Batareya $level foiz${charging ? ', quvvatlanmoqda' : ''}',
+        en: 'Battery $level percent${charging ? ', charging' : ''}',
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 2),
+          Text(
+            '$level%',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: color,
+              fontWeight: low ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ),
+    );
+  }
+}
+
 /// A card that floats over the map.
 class _OverMap extends StatelessWidget {
   const _OverMap({required this.child});
@@ -424,6 +473,11 @@ class _PartnerCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (partner?.batteryLevel != null)
+                    _BatteryPill(
+                      level: partner!.batteryLevel!,
+                      charging: partner.isCharging,
+                    ),
                   if (me != null && point != null)
                     _Distance(
                       metersBetween(me, point),

@@ -20,6 +20,8 @@ class SharedLocation {
     this.expiresAt,
     this.isUntilStopped = false,
     this.isResting = false,
+    this.batteryLevel,
+    this.isCharging = false,
   });
 
   final String userId;
@@ -34,6 +36,12 @@ class SharedLocation {
 
   /// The phone lies still.
   final bool isResting;
+
+  /// The phone's battery, 0..100, when it shares it. Null means it doesn't.
+  final int? batteryLevel;
+
+  /// The phone is charging.
+  final bool isCharging;
 
   bool isStale(DateTime now) =>
       now.difference(updatedAt) >
@@ -58,9 +66,14 @@ class SharedLocation {
       point: point,
       updatedAt: updatedAt.toLocal(),
       expiresAt: DateTime.tryParse('${row['sharing_expires_at']}')?.toLocal(),
-      // An older server has neither of the two.
+      // An older server has none of these.
       isUntilStopped: row['until_stopped'] == true,
       isResting: row['resting'] == true,
+      batteryLevel: switch (row['battery']) {
+        final num level when level >= 0 && level <= 100 => level.round(),
+        _ => null,
+      },
+      isCharging: row['charging'] == true,
     );
   }
 }
