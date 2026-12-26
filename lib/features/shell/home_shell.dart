@@ -10,6 +10,7 @@ import '../../core/localization.dart';
 import '../../core/phone.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/empty_state_widget.dart';
+import '../auth/auth_screen.dart';
 import '../location/location_screen.dart';
 import '../location/location_sharing_service.dart';
 import '../daily_question/daily_question_screen.dart';
@@ -66,6 +67,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   );
   late final PresenceController _presence = PresenceController(
     SupabasePresenceApi(widget.client),
+    onPairEnded: () => unawaited(_session.refresh()),
   );
   late final AppNotificationsController _notifications =
       AppNotificationsController(SupabaseAppNotificationsApi(widget.client));
@@ -498,7 +500,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         },
         onPairing: _openPairing,
         onDisconnect: _disconnect,
+        onPassword: _openPassword,
         onSignOut: _signOut,
+      ),
+    );
+  }
+
+  void _openPassword() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (page) => NewPasswordScreen(
+          api: SupabaseAuthApi(widget.client),
+          onDone: () => Navigator.of(page).pop(),
+        ),
       ),
     );
   }

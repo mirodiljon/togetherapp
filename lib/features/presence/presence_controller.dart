@@ -5,7 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// What the presence feature needs from the backend. Tests replace it.
 abstract interface class PresenceApi {
-  Future<void> beat();
+  /// Returns false when the server answers that there is no pair any more.
+  Future<bool> beat();
   Future<void> clear();
 
   /// `last_seen_at` of both members, by user id.
@@ -27,7 +28,7 @@ abstract interface class PresenceApi {
 /// It lives above the tabs: being on the map or in the diary counts as online
 /// just as much as having the chat open.
 class PresenceController extends ChangeNotifier {
-  PresenceController(this._api, {DateTime Function()? now})
+  PresenceController(this._api, {this.onPairEnded, DateTime Function()? now})
     : _now = now ?? DateTime.now;
 
   static const beatInterval = Duration(seconds: 25);
@@ -37,6 +38,10 @@ class PresenceController extends ChangeNotifier {
 
   final PresenceApi _api;
   final DateTime Function() _now;
+
+  /// The partner may agree to end the pair while this app is open. Nothing
+  /// else tells the app, so the beat that is sent anyway does.
+  final VoidCallback? onPairEnded;
 
   String? _coupleId;
   String? _partnerId;
@@ -107,7 +112,14 @@ class PresenceController extends ChangeNotifier {
   Future<void> tick({bool sync = false}) async {
     final coupleId = _coupleId;
     if (coupleId == null || !_active) return;
-    await _quietly(_api.beat);
+    var paired = true;
+    await _quietly(() async => paired = await _api.beat());
+    if (_disposed || coupleId != _coupleId) return;
+    if (!paired) {
+      _setOnline(false);
+      onPairEnded?.call();
+      return;
+    }
 
     final seen = _partnerSeenAt;
     final goingStale =
@@ -183,7 +195,16 @@ class SupabasePresenceApi implements PresenceApi {
   final SupabaseClient _client;
 
   @override
-  Future<void> beat() => _client.rpc('update_my_presence');
+  Future<bool> beat() async {
+    try {
+      await _client.rpc<void>('update_my_presence');
+      return true;
+    } on PostgrestException catch (error) {
+      // The function's own "no": it raises nothing else.
+      if (error.code == 'P0001') return false;
+      rethrow;
+    }
+  }
 
   @override
   Future<void> clear() => _client.rpc('clear_my_presence');

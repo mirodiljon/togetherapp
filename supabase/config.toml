@@ -129,7 +129,8 @@ file_size_limit = "20MiB"
 allowed_mime_types = [
   "image/jpeg", "image/jpg", "image/png", "image/webp", "image/heic",
   "image/heif", "image/gif", "video/mp4", "video/quicktime", "video/webm",
-  "video/mov", "video/3gp", "video/3gpp", "video/m4v", "video/x-m4v"
+  "video/mov", "video/3gp", "video/3gpp", "video/m4v", "video/x-m4v",
+  "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/aac"
 ]
 
 [storage.buckets.memories]

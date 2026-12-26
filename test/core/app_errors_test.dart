@@ -48,6 +48,24 @@ void main() {
     expect(isNetworkError(StateError('other')), isFalse);
   });
 
+  test('a reset mail the server may not send leads to Settings', () {
+    for (final text in [
+      'Email address not authorized',
+      'Email address "aziz@example.com" cannot be used as it is not authorized',
+    ]) {
+      final shown = friendlyErrorFor('uz', AuthApiException(text));
+      expect(shown, contains('Sozlamalardan'));
+      expect(shown, isNot(contains('aziz')));
+    }
+    expect(
+      friendlyErrorFor(
+        'uz',
+        AuthApiException('Password update requires reauthentication'),
+      ),
+      contains('qayta kiring'),
+    );
+  });
+
   test('says what to do about a used-up code', () {
     const error = PostgrestException(
       message: 'Invitation code is invalid or expired',

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:record/record.dart';
 
 /// A finished recording.
@@ -226,6 +227,8 @@ class PhoneVoiceRecorder implements VoiceRecorder {
 
   @override
   Future<void> start() async {
+    // A browser keeps the sound itself and gives its address afterwards.
+    if (kIsWeb) return _recorder.start(_config, path: '');
     final folder = _folder = await Directory.systemTemp.createTemp('voice');
     try {
       await _recorder.start(_config, path: '${folder.path}/voice.m4a');
@@ -246,7 +249,7 @@ class PhoneVoiceRecorder implements VoiceRecorder {
   Future<Uint8List> stop() async {
     try {
       final path = await _recorder.stop();
-      return path == null ? Uint8List(0) : await File(path).readAsBytes();
+      return path == null ? Uint8List(0) : await XFile(path).readAsBytes();
     } finally {
       await _removeFolder();
     }

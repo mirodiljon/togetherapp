@@ -10,20 +10,33 @@ enum AppFeature {
   dailyQuestion('daily_question'),
   importantDates('important_dates'),
   thinkingOfYou('thinking_of_you'),
-  closedNotifications('closed_notifications', onByDefault: false),
-  homeWidget(null),
+  closedNotifications(
+    'closed_notifications',
+    onByDefault: false,
+    needsPhone: true,
+  ),
+  homeWidget(null, needsPhone: true),
 
   /// The picture on that widget has a switch of its own: anyone who holds the
   /// phone can see it.
-  homeWidgetPhoto(null),
+  homeWidgetPhoto(null, needsPhone: true),
   voiceMessages('voice_messages'),
   wishList('wish_list');
 
-  const AppFeature(this.serverName, {this.onByDefault = true});
+  const AppFeature(
+    this.serverName, {
+    this.onByDefault = true,
+    this.needsPhone = false,
+  });
 
   /// What the server calls it. Null when the part works without the server.
   final String? serverName;
   final bool onByDefault;
+
+  /// Android does it, a browser can't.
+  final bool needsPhone;
+
+  bool get fitsHere => !kIsWeb || !needsPhone;
 }
 
 /// Returns what the server can do, or null when it doesn't say. That is how a
@@ -57,6 +70,7 @@ class FeaturesController extends ChangeNotifier {
 
   /// Whether the server has the tables for it yet.
   bool isAvailable(AppFeature feature) {
+    if (!feature.fitsHere) return false;
     final name = feature.serverName;
     return name == null || _server.contains(name);
   }

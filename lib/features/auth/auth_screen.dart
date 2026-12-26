@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -11,7 +12,10 @@ import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/glass_text_field.dart';
 
 /// Where the links in Supabase's emails bring the person back to.
-const authRedirectUrl = 'together://login-callback';
+/// In a browser that is the page itself.
+final authRedirectUrl = kIsWeb
+    ? '${Uri.base.origin}${Uri.base.path}'
+    : 'together://login-callback';
 
 const minPasswordLength = 8;
 
@@ -339,8 +343,9 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-/// The page behind the "reset your password" link. Without it the link would
-/// sign the person in and leave them with the password they forgot.
+/// The page behind the "reset your password" link and behind the settings.
+/// Without it the link would sign the person in and leave them with the
+/// password they forgot.
 class NewPasswordScreen extends StatefulWidget {
   const NewPasswordScreen({super.key, required this.api, required this.onDone});
 

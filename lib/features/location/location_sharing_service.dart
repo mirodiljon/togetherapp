@@ -253,6 +253,18 @@ class LocationSharingService implements LocationSharing {
         if (await loop.step() && !_events.isClosed) _events.add(null);
       } on LocationException catch (error) {
         if (!_events.isClosed) _events.add(error.problem);
+      } on PostgrestException catch (error) {
+        // The server's "no", for example when the pair has ended.
+        final refused = error.code == '42501';
+        if (refused) {
+          _webTimer?.cancel();
+          _webTimer = null;
+        }
+        if (!_events.isClosed) {
+          _events.add(
+            refused ? LocationProblem.notAllowed : LocationProblem.offline,
+          );
+        }
       } catch (_) {
         if (!_events.isClosed) _events.add(LocationProblem.offline);
       } finally {

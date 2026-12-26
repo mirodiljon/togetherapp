@@ -1,11 +1,11 @@
 {
-    "name": "together",
-    "short_name": "together",
+    "name": "Together",
+    "short_name": "Together",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F8F7FC",
+    "theme_color": "#F8F7FC",
+    "description": "Faqat ikkingiz uchun joy.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
@@ -31,5 +31,6 @@
             "type": "image/png",
             "purpose": "maskable"
         }
-    ]
+    ],
+    "lang": "uz"
 }

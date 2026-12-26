@@ -36,8 +36,29 @@ database owner, because the owner skips Row Level Security.
 The tests cover an empty project and a copy of the live project with content. In
 the second one they check that no row was changed.
 
-They do not cover the parts that Supabase itself runs: sign-in, file transfer and
-live updates. Check those with two test accounts.
+They do not cover the parts that Supabase itself runs: sign-in, mail, file transfer
+and live updates. `server_test/` does. It runs the app's own code for two made-up
+people against a whole Supabase on this computer. That needs Docker and the
+[Supabase CLI](https://supabase.com/docs/guides/local-development). In
+`supabase/config.toml`, for this run only, set `enable_confirmations = true` under
+`[auth.email]` and raise `email_sent` and `sign_in_sign_ups` under `[auth.rate_limit]`, because the tests
+open the links in the mails.
+
+```bash
+supabase start
+flutter test server_test/two_people_test.dart
+flutter test server_test/whole_app_test.dart \
+  --dart-define=SUPABASE_URL=http://127.0.0.1:54321 \
+  --dart-define=PRODUCTION_SUPABASE_KEY=<the publishable key that supabase start prints>
+```
+
+| File | What it checks |
+| --- | --- |
+| `server_test/two_people_test.dart` | Every part of the app between two phones, and that a third person gets nothing. |
+| `server_test/whole_app_test.dart` | The real app from the first page to a new pair, tap by tap. |
+| `server_test/cleanup_function_test.dart` | The older clean-up function. Runs only with `--dart-define=WEBHOOK_SECRET=...` while `supabase functions serve` has the same secret. |
+
+They refuse to run against any server that is not on this computer.
 
 ## Applying to the live project
 
@@ -88,6 +109,19 @@ limit on location sharing. None of the later archived files ran there:
 
 Parts of the app that need a newer file stay hidden on a server that lacks it: the
 app asks `get_server_features()` when it starts.
+
+## Mail and links
+
+- **New accounts:** the live project lets a new person in at once, without a mail. So
+  two test accounts need no real mailbox.
+- **Forgotten password:** the mail goes through Supabase's own service. It writes only
+  to addresses of the project's team, a few mails an hour. For anyone else the app
+  says so and points to **Settings > Change password**, which needs no mail but a phone
+  that is still signed in. Mail for everyone needs your own SMTP service under
+  Authentication > Emails.
+- **Back to the app:** the link in a mail opens the app only when
+  `together://login-callback` is on the list under Authentication > URL
+  Configuration > Redirect URLs. A browser version needs its own address there too.
 
 ## Ending a pair
 

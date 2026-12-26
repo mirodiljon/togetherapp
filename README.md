@@ -21,7 +21,8 @@ va rozilikka asoslangan joylashuv ulashishni ko‘zda tutadi.
 
 ## Hozirgi imkoniyatlar
 
-- Email va parol orqali ro‘yxatdan o‘tish/kirish
+- Email va parol orqali ro‘yxatdan o‘tish/kirish; parolni Sozlamalardan
+  o‘zgartirish
 - Taklif kodi bilan ikki kishilik juftlash
 - Maxfiy realtime chat va o‘qilganlik belgisi
 - Maxfiy rasm/video ulashish
@@ -94,8 +95,8 @@ Baza sxemasi, uning testlari va jonli loyihaga qo‘llash tartibi
 [supabase/README.md](supabase/README.md) faylida. Arxivlangan migratsiyalar yoki
 eski qo‘lda bajariladigan SQL skriptlarini qo‘llamang.
 
-Jonli bazada haqiqiy ma’lumot bor: uni reset qilmang. Ilova jonli bazaning
-hozirgi holati bilan ishlaydi, yangi migratsiyalar shart emas.
+Jonli bazada haqiqiy ma’lumot bor: uni reset qilmang. Ilovaga kerak bo‘lgan
+hamma fayl 2026-yil 26-dekabrda jonli bazaga qo‘yilgan.
 
 Joylashuvni ulashishni foydalanuvchining o‘zi boshlaydi va istalgan payt
 to‘xtata oladi. Android’da ulashish davomida doimiy bildirishnoma ko‘rinadi;
@@ -173,6 +174,22 @@ Baza testlari (faqat PostgreSQL kerak, jonli bazaga ulanmaydi):
 ```bash
 bash supabase/tests/local/run_local.sh
 ```
+
+Butun ilovani ikki odam bo‘lib shu kompyuterdagi Supabase’da sinash
+[supabase/README.md](supabase/README.md) faylida yozilgan (`server_test/`).
+
+## Brauzer varianti
+
+iPhone’dagi Safari yoki kompyuterdagi brauzer uchun:
+
+```bash
+flutter build web --release --no-web-resources-cdn --base-href /togetherapp/ \
+  --dart-define=PRODUCTION_SUPABASE_KEY=<publishable kalit>
+```
+
+`build/web` ichidagi fayllar HTTPS manzilga qo‘yiladi, `--base-href` o‘sha
+manzilning oxiri. Brauzerda ilova yopiq paytdagi bildirishnoma, vidjet va
+tebranish yo‘q, joylashuv faqat sahifa ochiq turganda ulashiladi.
 
 ## Sinov APK’si
 

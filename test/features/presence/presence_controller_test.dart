@@ -9,13 +9,15 @@ class FakePresenceApi implements PresenceApi {
   int watches = 0;
   int unwatches = 0;
   bool offline = false;
+  bool paired = true;
   late ValueChanged<DateTime?> onSeen;
   late VoidCallback onGone;
 
   @override
-  Future<void> beat() async {
+  Future<bool> beat() async {
     if (offline) throw StateError('no network');
     beats++;
+    return paired;
   }
 
   @override
@@ -45,11 +47,17 @@ void main() {
   late FakePresenceApi api;
   late DateTime now;
   late PresenceController presence;
+  late int ended;
 
   setUp(() {
     api = FakePresenceApi();
     now = DateTime.utc(2026, 12, 25, 12);
-    presence = PresenceController(api, now: () => now);
+    ended = 0;
+    presence = PresenceController(
+      api,
+      onPairEnded: () => ended++,
+      now: () => now,
+    );
   });
   tearDown(() => presence.dispose());
 
@@ -61,6 +69,25 @@ void main() {
     await pumpEventQueue();
     expect(api.beats, 0);
     expect(api.watches, 0);
+    expect(presence.partnerOnline, isFalse);
+  });
+
+  test('tells the app when the partner ended the pair', () async {
+    api.rows['partner'] = now;
+    presence.resume();
+    pair();
+    await pumpEventQueue();
+    expect(ended, 0);
+
+    api.offline = true;
+    await presence.tick();
+    expect(ended, 0, reason: 'no connection is not an ended pair');
+
+    api
+      ..offline = false
+      ..paired = false;
+    await presence.tick();
+    expect(ended, 1);
     expect(presence.partnerOnline, isFalse);
   });
 

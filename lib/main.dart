@@ -134,11 +134,11 @@ class _AuthGateState extends State<AuthGate> {
   void _onAuthState(AuthState state) {
     if (!mounted) return;
     final recovering = state.event == AuthChangeEvent.passwordRecovery;
-    if (recovering) {
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    }
     // A token refresh once an hour is no reason to rebuild anything.
     if (!recovering && state.session?.user.id == _session?.user.id) return;
+    // The pages on top belong to who was here before. A link from the mail
+    // arrives while the sign-in page is still open.
+    Navigator.of(context).popUntil((route) => route.isFirst);
     // Also when the server ended the session: nobody is signed in to be told.
     if (state.session == null) {
       unawaited(ClosedAppNews.forgetPhone());

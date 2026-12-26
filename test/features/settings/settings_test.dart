@@ -33,6 +33,7 @@ void main() {
       onLocation: () => taps.add('location'),
       onPairing: () => taps.add('pair'),
       onDisconnect: () => taps.add('end'),
+      onPassword: () => taps.add('password'),
       onSignOut: () => taps.add('sign out'),
     ),
   );
@@ -83,6 +84,13 @@ void main() {
     expect(find.text('Juftlikni uzish'), findsNothing);
     await tapText(tester, 'Juftingizni ulash');
     expect(taps, ['end', 'pair']);
+  });
+
+  testWidgets('the password can be changed from here', (tester) async {
+    useSmallPhone(tester);
+    await tester.pumpWidget(screen());
+    await tapText(tester, 'Parolni o‘zgartirish');
+    expect(taps, ['password']);
   });
 
   testWidgets('a part can be switched off and is off at the next start', (

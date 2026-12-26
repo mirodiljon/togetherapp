@@ -23,6 +23,7 @@ class SettingsV3Screen extends StatelessWidget {
     required this.onLocation,
     required this.onPairing,
     required this.onDisconnect,
+    required this.onPassword,
     required this.onSignOut,
   });
 
@@ -34,6 +35,7 @@ class SettingsV3Screen extends StatelessWidget {
   final VoidCallback onLocation;
   final VoidCallback onPairing;
   final VoidCallback onDisconnect;
+  final VoidCallback onPassword;
   final VoidCallback onSignOut;
 
   @override
@@ -168,7 +170,8 @@ class SettingsV3Screen extends StatelessWidget {
         Icons.toggle_on_outlined,
         [
           for (final feature in _switchable)
-            _FeatureItem(features: features, feature: feature),
+            if (feature.fitsHere)
+              _FeatureItem(features: features, feature: feature),
           if (features.isActive(AppFeature.homeWidget)) ...[
             _FeatureItem(
               features: features,
@@ -344,6 +347,12 @@ class SettingsV3Screen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: onPairing,
           ),
+        _SettingsItem(
+          icon: Icons.lock_outline_rounded,
+          title: tr(context, uz: 'Parolni o‘zgartirish', en: 'Change password'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: onPassword,
+        ),
         _SettingsItem(
           icon: Icons.logout_rounded,
           title: tr(context, uz: 'Hisobdan chiqish', en: 'Sign out'),

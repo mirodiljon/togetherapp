@@ -11,15 +11,11 @@ import 'localization.dart';
 /// Raw exception texts (table names, SQL codes, stack traces) must never reach
 /// the screen: they don't help the reader and they describe the backend.
 String friendlyError(BuildContext context, Object error) {
-  return friendlyErrorFor(
-    Localizations.localeOf(context).languageCode,
-    error,
-  );
+  return friendlyErrorFor(Localizations.localeOf(context).languageCode, error);
 }
 
 String friendlyErrorFor(String languageCode, Object error) {
-  String t(String uz, String en) =>
-      trForLanguage(languageCode, uz: uz, en: en);
+  String t(String uz, String en) => trForLanguage(languageCode, uz: uz, en: en);
 
   if (kDebugMode) debugPrint('friendlyError: $error');
 
@@ -33,12 +29,13 @@ String friendlyErrorFor(String languageCode, Object error) {
     return authErrorMessage(error.message, languageCode: languageCode);
   }
 
-  final message = (error is PostgrestException
-          ? error.message
-          : error is StorageException
-          ? error.message
-          : error.toString())
-      .toLowerCase();
+  final message =
+      (error is PostgrestException
+              ? error.message
+              : error is StorageException
+              ? error.message
+              : error.toString())
+          .toLowerCase();
 
   if (message.contains('invitation code is invalid')) {
     return t(
@@ -135,8 +132,7 @@ bool isNetworkError(Object error) {
 
 /// Supabase Auth answers in English; this is what the person reads instead.
 String authErrorMessage(String message, {String languageCode = 'uz'}) {
-  String t(String uz, String en) =>
-      trForLanguage(languageCode, uz: uz, en: en);
+  String t(String uz, String en) => trForLanguage(languageCode, uz: uz, en: en);
   final normalized = message.toLowerCase();
 
   if (normalized.contains('redirect') &&
@@ -161,6 +157,22 @@ String authErrorMessage(String message, {String languageCode = 'uz'}) {
     return t(
       'Bu email bilan akkaunt mavjud. Kirish bo‘limidan urinib ko‘ring.',
       'This email already has an account. Try signing in.',
+    );
+  }
+  // Supabase's own mail service writes only to the project's team. It says
+  // "Email address "…" cannot be used as it is not authorized".
+  if (normalized.contains('not authorized') && normalized.contains('email')) {
+    return t(
+      'Bu manzilga hozircha xat yubora olmaymiz. Hisobingiz boshqa telefonda '
+          'ochiq bo‘lsa, parolni u yerda Sozlamalardan o‘zgartiring.',
+      'We can’t send mail to this address yet. If you are still signed in on '
+          'another phone, change the password there in Settings.',
+    );
+  }
+  if (normalized.contains('reauthentication')) {
+    return t(
+      'Avval hisobdan chiqib, qayta kiring. Keyin parolni o‘zgartiring.',
+      'Sign out and in again first. Then change the password.',
     );
   }
   if (normalized.contains('invalid email') ||
