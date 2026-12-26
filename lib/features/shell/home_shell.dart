@@ -5,6 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_errors.dart';
 import '../../core/features.dart';
+import '../../core/glass/glass_quality.dart';
+import '../../core/glass/glass_tab_bar.dart';
 import '../../core/locale_controller.dart';
 import '../../core/localization.dart';
 import '../../core/phone.dart';
@@ -87,6 +89,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   late final HomeWidgetUpdater _homeWidget = HomeWidgetUpdater(
     SupabaseHomeWidgetApi(widget.client),
   );
+  final GlassController _glass = GlassController();
   bool _isResumed = true;
 
   /// The notification the person tapped, until the pair is loaded.
@@ -110,6 +113,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _notifications.onNews = _extras.onNews;
     _notifications.addListener(_hearts.check);
     _onFeatures();
+    unawaited(_glass.initialize());
     unawaited(_session.refresh());
     unawaited(widget.features.refresh(supabaseFeatures(widget.client)));
     final userId = _session.userId;
@@ -135,6 +139,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _presence.dispose();
     _notifications.dispose();
     _session.dispose();
+    _glass.dispose();
     super.dispose();
   }
 
@@ -231,6 +236,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   };
 
   void _onFeatures() {
+    _glass.enabled = widget.features.isActive(AppFeature.glassBar);
     _extras.update(coupleId: _session.coupleId, userId: _session.userId);
     _notifications.setHiddenKinds({
       for (final MapEntry(key: feature, value: kind) in _kindOf.entries)
@@ -637,12 +643,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    _glass.watching = ModalRoute.isCurrentOf(context) ?? true;
     return ListenableBuilder(
       listenable: Listenable.merge([
         _session,
         _presence,
         _notifications,
         widget.features,
+        _glass,
       ]),
       builder: (context, _) {
         if (_session.isLoading) {
@@ -673,20 +681,25 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             if (!didPop) _select(HomeTab.home);
           },
           child: Scaffold(
-            body: SafeArea(
-              bottom: false,
-              child: IndexedStack(
-                index: _tab.index,
-                children: [
-                  for (final tab in HomeTab.values)
-                    if (_opened.contains(tab))
-                      TickerMode(
-                        enabled: tab == _tab,
-                        child: _page(context, tab),
-                      )
-                    else
-                      const SizedBox.shrink(),
-                ],
+            // The pages go on under the bar, or it would have nothing to show.
+            // Each of them leaves room for it at its end.
+            extendBody: true,
+            body: UnderGlassTabBar(
+              child: SafeArea(
+                bottom: false,
+                child: IndexedStack(
+                  index: _tab.index,
+                  children: [
+                    for (final tab in HomeTab.values)
+                      if (_opened.contains(tab))
+                        TickerMode(
+                          enabled: tab == _tab,
+                          child: _page(context, tab),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                  ],
+                ),
               ),
             ),
             bottomNavigationBar: _navigation(context),
@@ -697,58 +710,38 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Widget _navigation(BuildContext context) {
-    final messages = _notifications.unreadOf(AppNotificationKind.message);
-    final diary = _notifications.unreadOf(AppNotificationKind.diary);
-
-    NavigationDestination item(
-      IconData icon,
-      IconData selected,
-      String label, [
-      int count = 0,
-    ]) {
-      Widget badge(IconData data) => Badge.count(
-        count: count,
-        isLabelVisible: count > 0,
-        child: Icon(data),
-      );
-      return NavigationDestination(
-        icon: badge(icon),
-        selectedIcon: badge(selected),
-        label: label,
-      );
-    }
-
-    return NavigationBar(
-      height: 68,
-      selectedIndex: _tab.index,
-      onDestinationSelected: (index) => _select(HomeTab.values[index]),
-      destinations: [
-        item(
-          Icons.home_outlined,
-          Icons.home_rounded,
-          tr(context, uz: 'Asosiy', en: 'Home'),
+    return GlassTabBar(
+      quality: _glass.quality,
+      program: _glass.program,
+      selected: _tab.index,
+      onSelected: (index) => _select(HomeTab.values[index]),
+      tabs: [
+        GlassTab(
+          icon: Icons.home_outlined,
+          selectedIcon: Icons.home_rounded,
+          label: tr(context, uz: 'Asosiy', en: 'Home'),
         ),
-        item(
-          Icons.chat_bubble_outline_rounded,
-          Icons.chat_bubble_rounded,
-          tr(context, uz: 'Suhbat', en: 'Chat'),
-          messages,
+        GlassTab(
+          icon: Icons.chat_bubble_outline_rounded,
+          selectedIcon: Icons.chat_bubble_rounded,
+          label: tr(context, uz: 'Suhbat', en: 'Chat'),
+          count: _notifications.unreadOf(AppNotificationKind.message),
         ),
-        item(
-          Icons.location_on_outlined,
-          Icons.location_on_rounded,
-          tr(context, uz: 'Xarita', en: 'Map'),
+        GlassTab(
+          icon: Icons.location_on_outlined,
+          selectedIcon: Icons.location_on_rounded,
+          label: tr(context, uz: 'Xarita', en: 'Map'),
         ),
-        item(
-          Icons.menu_book_outlined,
-          Icons.menu_book_rounded,
-          tr(context, uz: 'Kundalik', en: 'Diary'),
-          diary,
+        GlassTab(
+          icon: Icons.menu_book_outlined,
+          selectedIcon: Icons.menu_book_rounded,
+          label: tr(context, uz: 'Kundalik', en: 'Diary'),
+          count: _notifications.unreadOf(AppNotificationKind.diary),
         ),
-        item(
-          Icons.photo_library_outlined,
-          Icons.photo_library_rounded,
-          tr(context, uz: 'Xotiralar', en: 'Memories'),
+        GlassTab(
+          icon: Icons.photo_library_outlined,
+          selectedIcon: Icons.photo_library_rounded,
+          label: tr(context, uz: 'Xotiralar', en: 'Memories'),
         ),
       ],
     );
@@ -764,7 +757,9 @@ class _NeedsPair extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding:
+          const EdgeInsets.all(24) +
+          EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       child: pairEnded
           ? UnpairedEmptyState(onPair: onPair, pairEnded: true)
           : EmptyStateWidget(

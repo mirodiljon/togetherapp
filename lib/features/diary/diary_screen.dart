@@ -107,9 +107,8 @@ class _NotesScreenState extends State<NotesScreen> {
   }
 
   Future<void> _push(Widget page) {
-    return Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => page));
+    return Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => page));
   }
 
   void _writeDiary([DiaryEntry? entry]) {
@@ -223,6 +222,7 @@ class _NotesScreenState extends State<NotesScreen> {
             )
           : null,
       body: SafeArea(
+        bottom: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 700),
@@ -238,9 +238,7 @@ class _NotesScreenState extends State<NotesScreen> {
                         ButtonSegment(
                           value: DiaryTab.shared,
                           icon: const Icon(Icons.menu_book_rounded),
-                          label: Text(
-                            tr(context, uz: 'Umumiy', en: 'Shared'),
-                          ),
+                          label: Text(tr(context, uz: 'Umumiy', en: 'Shared')),
                         ),
                         ButtonSegment(
                           value: DiaryTab.private,
@@ -309,7 +307,8 @@ class _NotesScreenState extends State<NotesScreen> {
               ),
               subtitle: tr(
                 context,
-                uz: 'Birinchi yozuvni siz qoldiring. Uni ikkovingiz ham '
+                uz:
+                    'Birinchi yozuvni siz qoldiring. Uni ikkovingiz ham '
                     'o‘qiysiz.',
                 en: 'Write the first entry. Both of you can read it.',
               ),
@@ -321,7 +320,7 @@ class _NotesScreenState extends State<NotesScreen> {
           list = ListView.separated(
             controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+            padding: _listPadding(context, top: 4),
             itemCount: entries.length + (diary.hasMore ? 1 : 0),
             separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemBuilder: (context, index) {
@@ -382,9 +381,11 @@ class _NotesScreenState extends State<NotesScreen> {
                   : tr(context, uz: 'Hali qayd yo‘q', en: 'No notes yet'),
               subtitle: tr(
                 context,
-                uz: 'Qaydlar faqat shu telefonda turadi, juftingiz ularni '
+                uz:
+                    'Qaydlar faqat shu telefonda turadi, juftingiz ularni '
                     'ko‘rmaydi. Ilova o‘chirilsa, ular ham o‘chadi.',
-                en: 'Notes stay on this phone only and your partner does not '
+                en:
+                    'Notes stay on this phone only and your partner does not '
                     'see them. They go when the app is removed.',
               ),
               actionLabel: failed
@@ -395,7 +396,7 @@ class _NotesScreenState extends State<NotesScreen> {
           );
         }
         return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+          padding: _listPadding(context, top: 4),
           itemCount: notes.length,
           separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (context, index) {
@@ -407,9 +408,8 @@ class _NotesScreenState extends State<NotesScreen> {
               body: note.text,
               meta: when,
               own: true,
-              onOpen: () => _push(
-                _EntryPage(title: '', body: note.text, meta: when),
-              ),
+              onOpen: () =>
+                  _push(_EntryPage(title: '', body: note.text, meta: when)),
               onEdit: () => _writeNote(note),
               onDelete: () => _delete(() => _notes.delete(note.id)),
             );
@@ -419,6 +419,10 @@ class _NotesScreenState extends State<NotesScreen> {
     );
   }
 }
+
+/// Room for the write button at the end, above whatever covers the page there.
+EdgeInsets _listPadding(BuildContext context, {required double top}) =>
+    EdgeInsets.fromLTRB(16, top, 16, 96 + MediaQuery.paddingOf(context).bottom);
 
 /// Lets an empty page be pulled down, and scrolls it on small screens.
 class _Scrollable extends StatelessWidget {
@@ -430,7 +434,7 @@ class _Scrollable extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 96),
+      padding: _listPadding(context, top: 24),
       children: [child],
     );
   }
@@ -492,16 +496,12 @@ class _EntryCard extends StatelessWidget {
                       if (onEdit != null)
                         PopupMenuItem(
                           value: onEdit,
-                          child: Text(
-                            tr(menu, uz: 'Tahrirlash', en: 'Edit'),
-                          ),
+                          child: Text(tr(menu, uz: 'Tahrirlash', en: 'Edit')),
                         ),
                       if (onDelete != null)
                         PopupMenuItem(
                           value: onDelete,
-                          child: Text(
-                            tr(menu, uz: 'O‘chirish', en: 'Delete'),
-                          ),
+                          child: Text(tr(menu, uz: 'O‘chirish', en: 'Delete')),
                         ),
                     ],
                   ),

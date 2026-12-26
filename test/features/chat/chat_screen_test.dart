@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:together/core/glass/glass_tab_bar.dart';
+import 'package:together/features/chat/chat_widgets.dart';
 import 'package:together/features/chat/together_v3_chat.dart';
 
 import '../../support/app.dart';
 import 'fake_chat_api.dart';
 import 'fake_voice.dart';
+
+Widget _alone(Widget chat) => chat;
 
 void main() {
   late FakeChatApi api;
@@ -16,21 +20,24 @@ void main() {
     bool dark = false,
     bool voice = true,
     bool active = true,
+    Widget Function(Widget chat) frame = _alone,
   }) => testApp(
-    TogetherV3Chat(
-      isActive: active,
-      onBack: () {},
-      coupleId: 'couple',
-      partnerId: 'partner',
-      partnerName: 'Robiya',
-      partnerAvatarUrl: '',
-      partnerOnline: true,
-      partnerOpenAt: ValueNotifier<DateTime?>(null),
-      currentUserId: 'me',
-      voiceEnabled: voice,
-      api: api,
-      recorder: recorder,
-      output: output,
+    frame(
+      TogetherV3Chat(
+        isActive: active,
+        onBack: () {},
+        coupleId: 'couple',
+        partnerId: 'partner',
+        partnerName: 'Robiya',
+        partnerAvatarUrl: '',
+        partnerOnline: true,
+        partnerOpenAt: ValueNotifier<DateTime?>(null),
+        currentUserId: 'me',
+        voiceEnabled: voice,
+        api: api,
+        recorder: recorder,
+        output: output,
+      ),
     ),
     language: language,
     dark: dark,
@@ -63,6 +70,39 @@ void main() {
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       isEmpty,
     );
+  });
+
+  testWidgets('messages go on under the writing row, the newest above it', (
+    tester,
+  ) async {
+    useSmallPhone(tester);
+    for (var i = 0; i < 40; i++) {
+      api.store('Xabar $i', from: 'partner', minutesAgo: 40 - i);
+    }
+    await tester.pumpWidget(screen(frame: underTabBar));
+    await tester.pumpAndSettle();
+    double top(Type type) => tester.getRect(find.byType(type)).top;
+    double newest() => tester.getRect(find.text('Xabar 39')).bottom;
+
+    expect(tester.getRect(find.byType(ListView)).bottom, 640);
+    expect(newest(), lessThan(top(ChatComposer)));
+    expect(
+      tester.getRect(find.byType(TextField)).bottom,
+      lessThan(top(GlassTabBar)),
+    );
+
+    // The button that leads back to the newest message is not covered either.
+    await tester.drag(find.byType(ListView), const Offset(0, 900));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Oxirgi xabar'));
+    await tester.pumpAndSettle();
+    expect(newest(), lessThan(top(ChatComposer)));
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 500);
+    await tester.pumpAndSettle();
+    final field = tester.getRect(find.byType(TextField)).bottom;
+    expect(field, inInclusiveRange(640 - 250 - 20, 640 - 250));
+    expect(newest(), lessThan(top(ChatComposer)));
   });
 
   testWidgets('a failed load offers another try', (tester) async {

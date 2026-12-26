@@ -55,6 +55,7 @@ class LocationMap extends StatefulWidget {
     required this.people,
     required this.tiles,
     this.coveredTop,
+    this.panel,
     this.onFindMe,
     this.isFindingMe = false,
   });
@@ -69,6 +70,9 @@ class LocationMap extends StatefulWidget {
   /// How much of the top is hidden behind something else.
   final double Function()? coveredTop;
 
+  /// Lies over the end of the map. The buttons and the credit stay above it.
+  final Widget? panel;
+
   @override
   State<LocationMap> createState() => LocationMapState();
 }
@@ -80,6 +84,7 @@ class LocationMapState extends State<LocationMap>
 
   /// Measured only after the first frame, so that one goes by this.
   static const _usuallyCovered = 90.0;
+  static const _usualPanel = 150.0;
 
   static const _minZoom = 3.0;
   static const _maxZoom = 18.0;
@@ -88,6 +93,7 @@ class LocationMapState extends State<LocationMap>
   static const _closest = 16.0;
 
   final _map = MapController();
+  final _open = GlobalKey();
   late final AnimationController _glide = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 600),
@@ -140,17 +146,27 @@ class LocationMapState extends State<LocationMap>
     super.dispose();
   }
 
-  double get _covered => widget.coveredTop?.call() ?? 0;
+  /// What hides the two ends of a map of this size.
+  ({double top, double bottom}) _covered(Size size) => (
+    top: widget.coveredTop?.call() ?? 0,
+    bottom: size.height - (_open.currentContext?.size?.height ?? size.height),
+  );
 
   /// The part of the map where a face can be seen whole. One person stands in
   /// the middle, two of them have to stay clear of the buttons on the right.
-  EdgeInsets _free(Size size, double covered, int people) =>
-      EdgeInsets.fromLTRB(
-        48,
-        math.min(covered + 76, size.height * 0.55),
-        people > 1 ? 100 : 48,
-        math.min(40, size.height * 0.15),
-      );
+  EdgeInsets _free(
+    Size size,
+    ({double top, double bottom}) covered,
+    int people,
+  ) {
+    final open = math.max(0.0, size.height - covered.bottom);
+    return EdgeInsets.fromLTRB(
+      48,
+      math.min(covered.top + 76, open * 0.55),
+      people > 1 ? 100 : 48,
+      covered.bottom + math.min(40, open * 0.15),
+    );
+  }
 
   bool get _allInView {
     if (!_ready) return true;
@@ -158,7 +174,7 @@ class LocationMapState extends State<LocationMap>
     final size = camera.nonRotatedSize;
     final visible = _free(
       size,
-      _covered,
+      _covered(size),
       widget.people.length,
     ).deflateRect(Offset.zero & size).inflate(24);
     return widget.people.every(
@@ -172,7 +188,7 @@ class LocationMapState extends State<LocationMap>
   CameraFit _fit(
     List<LatLng> points,
     Size size,
-    double covered, {
+    ({double top, double bottom}) covered, {
     double maxZoom = _closest,
   }) => CameraFit.coordinates(
     coordinates: points,
@@ -222,7 +238,7 @@ class LocationMapState extends State<LocationMap>
     final to = _fit(
       points,
       camera.nonRotatedSize,
-      _covered,
+      _covered(camera.nonRotatedSize),
       maxZoom: maxZoom,
     ).fit(camera);
     _glideTo(to.center, to.zoom);
@@ -266,7 +282,13 @@ class LocationMapState extends State<LocationMap>
                   : _fit(
                       [for (final p in people) p.point],
                       box.biggest,
-                      _usuallyCovered,
+                      (
+                        top: _usuallyCovered,
+                        bottom: widget.panel == null
+                            ? 0
+                            : _usualPanel +
+                                  MediaQuery.paddingOf(context).bottom,
+                      ),
                     ),
               minZoom: _minZoom,
               maxZoom: _maxZoom,
@@ -289,25 +311,44 @@ class LocationMapState extends State<LocationMap>
                 _Between(people.first.point, people.last.point),
               for (final person in people)
                 _MovingPin(key: ValueKey(person.id), person: person),
-              const Align(alignment: Alignment.bottomRight, child: MapCredit()),
             ],
           ),
-          Positioned(
-            right: 12,
-            bottom: 34,
-            child: _Controls(
-              // On a very low map the pinch has to do.
-              canZoom: box.maxHeight > 330,
-              onZoom: _zoomBy,
-              onFindMe: widget.onFindMe,
-              isFindingMe: widget.isFindingMe,
-              onEverybody:
-                  people.isEmpty ||
-                      _view == _View.everybody ||
-                      (people.length == 1 && _view == _View.onePerson)
-                  ? null
-                  : showEverybody,
-            ),
+          Column(
+            children: [
+              Expanded(
+                key: _open,
+                child: LayoutBuilder(
+                  builder: (context, open) => Stack(
+                    children: [
+                      const Positioned(
+                        right: 12,
+                        bottom: 6,
+                        child: MapCredit(),
+                      ),
+                      Positioned(
+                        right: 12,
+                        bottom: 38,
+                        child: _Controls(
+                          // On a very low map the pinch has to do.
+                          canZoom: open.maxHeight > 330,
+                          onZoom: _zoomBy,
+                          onFindMe: widget.onFindMe,
+                          isFindingMe: widget.isFindingMe,
+                          onEverybody:
+                              people.isEmpty ||
+                                  _view == _View.everybody ||
+                                  (people.length == 1 &&
+                                      _view == _View.onePerson)
+                              ? null
+                              : showEverybody,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              ?widget.panel,
+            ],
           ),
         ],
       ),
@@ -679,7 +720,7 @@ class MapCredit extends StatelessWidget {
     final theme = Theme.of(context);
     return Material(
       color: theme.colorScheme.surface.withValues(alpha: 0.85),
-      borderRadius: const BorderRadius.only(topLeft: Radius.circular(8)),
+      borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: () => unawaited(_open()),
         child: Padding(

@@ -78,6 +78,8 @@ class TogetherV3Home extends StatelessWidget {
         : width >= 600
         ? 24.0
         : 16.0;
+    // The bar floats over the end of the page.
+    final below = 24 + MediaQuery.paddingOf(context).bottom;
 
     return RefreshIndicator(
       onRefresh: onRefresh,
@@ -99,7 +101,7 @@ class TogetherV3Home extends StatelessWidget {
           ),
           if (!isPaired)
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(side, 0, side, 24),
+              padding: EdgeInsets.fromLTRB(side, 0, side, below),
               sliver: SliverFillRemaining(
                 hasScrollBody: false,
                 child: UnpairedEmptyState(
@@ -118,7 +120,7 @@ class TogetherV3Home extends StatelessWidget {
               sliver: SliverList.list(children: cards),
             ),
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(side, 0, side, 24),
+              padding: EdgeInsets.fromLTRB(side, 0, side, below),
               sliver: SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: width >= 900 ? 3 : 2,

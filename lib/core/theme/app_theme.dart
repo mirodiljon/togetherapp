@@ -128,20 +128,6 @@ abstract final class TogetherTheme {
         backgroundColor: TogetherColors.primary,
         foregroundColor: Colors.white,
       ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: surface,
-        indicatorColor: TogetherColors.primary.withValues(alpha: 0.14),
-        labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          return TextStyle(
-            fontFamily: 'Inter',
-            color: states.contains(WidgetState.selected)
-                ? TogetherColors.primary
-                : foreground.withValues(alpha: 0.6),
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          );
-        }),
-      ),
     );
   }
 }

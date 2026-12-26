@@ -236,6 +236,7 @@ class SettingsV3Screen extends StatelessWidget {
     AppFeature.voiceMessages,
     AppFeature.closedNotifications,
     AppFeature.homeWidget,
+    AppFeature.glassBar,
   ];
 
   List<Widget> _privacy(BuildContext context) {
@@ -618,6 +619,19 @@ class _FeatureItem extends StatelessWidget {
             'Oxirgi xotirangiz surati. Uni telefonni qo‘liga olgan har kim '
             'ko‘ra oladi.',
         en: 'Your latest memory. Anyone who picks up the phone can see it.',
+      ),
+    ),
+    AppFeature.glassBar => (
+      Icons.blur_on_rounded,
+      tr(context, uz: 'Shisha panel', en: 'Glass bar'),
+      tr(
+        context,
+        uz:
+            'Pastki panel ostidagi sahifa shishadan qaragandek ko‘rinib '
+            'turadi. O‘chirsangiz, panel oddiy bo‘ladi.',
+        en:
+            'The page under the bottom bar shows through like glass. '
+            'Switched off, the bar is plain.',
       ),
     ),
   };

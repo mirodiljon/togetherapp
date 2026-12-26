@@ -432,6 +432,8 @@ class _BubbleImage extends StatelessWidget {
   }
 }
 
+/// The row to write in. It floats over the messages, above whatever else
+/// covers the end of the page.
 class ChatComposer extends StatelessWidget {
   const ChatComposer({
     super.key,
@@ -461,25 +463,37 @@ class ChatComposer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surface,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: scheme.outlineVariant)),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        12,
+        0,
+        12,
+        4 + MediaQuery.paddingOf(context).bottom,
+      ),
+      child: Material(
+        color: scheme.surfaceContainerLowest,
+        elevation: 3,
+        shadowColor: Colors.black38,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+          side: BorderSide(color: scheme.outlineVariant),
         ),
-        child: recording == null
-            ? _typing(context, scheme)
-            : ListenableBuilder(
-                listenable: recording!,
-                builder: (context, _) => recording!.state == VoiceState.idle
-                    ? _typing(context, scheme)
-                    : VoiceBar(
-                        recording: recording!,
-                        onDiscard: onDiscardVoice!,
-                        onSend: onSendVoice!,
-                      ),
-              ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: recording == null
+              ? _typing(context, scheme)
+              : ListenableBuilder(
+                  listenable: recording!,
+                  builder: (context, _) => recording!.state == VoiceState.idle
+                      ? _typing(context, scheme)
+                      : VoiceBar(
+                          recording: recording!,
+                          onDiscard: onDiscardVoice!,
+                          onSend: onSendVoice!,
+                        ),
+                ),
+        ),
       ),
     );
   }
@@ -512,20 +526,14 @@ class ChatComposer extends StatelessWidget {
             decoration: InputDecoration(
               hintText: tr(context, uz: 'Xabar yozing', en: 'Message'),
               isDense: true,
-              filled: true,
-              fillColor: scheme.surfaceContainerHighest,
+              filled: false,
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
+                horizontal: 6,
+                vertical: 13,
               ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(22),
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(22),
-                borderSide: BorderSide.none,
-              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
             ),
           ),
         ),
@@ -569,16 +577,18 @@ class ChatImageViewer extends StatelessWidget {
       appBar: PhotoAppBar(
         title: tr(context, uz: 'Rasm', en: 'Photo'),
       ),
-      body: InteractiveViewer(
-        maxScale: 5,
-        child: Center(
-          child: Image.network(
-            url,
-            fit: BoxFit.contain,
-            cacheWidth: 1600,
-            errorBuilder: (context, _, _) => Text(
-              tr(context, uz: 'Rasm ochilmadi', en: 'Photo didn’t load'),
-              style: const TextStyle(color: Colors.white),
+      body: PhotoBody(
+        child: InteractiveViewer(
+          maxScale: 5,
+          child: Center(
+            child: Image.network(
+              url,
+              fit: BoxFit.contain,
+              cacheWidth: 1600,
+              errorBuilder: (context, _, _) => Text(
+                tr(context, uz: 'Rasm ochilmadi', en: 'Photo didn’t load'),
+                style: const TextStyle(color: Colors.white),
+              ),
             ),
           ),
         ),

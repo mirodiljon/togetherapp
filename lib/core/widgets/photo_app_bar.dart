@@ -1,4 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+/// The phone's own buttons at the end of a black page. Goes around its body.
+class PhotoBody extends StatelessWidget {
+  const PhotoBody({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion(
+    value: const SystemUiOverlayStyle(
+      systemNavigationBarColor: Colors.black,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+    child: SizedBox.expand(child: child),
+  );
+}
 
 /// The bar above a photo on black, the same in the light and the dark theme.
 class PhotoAppBar extends StatelessWidget implements PreferredSizeWidget {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -416,12 +417,14 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: ListenableBuilder(
-          listenable: _chat,
-          builder: (context, _) => Column(
+    return ListenableBuilder(
+      listenable: _chat,
+      builder: (context, _) => Scaffold(
+        // The messages go on under the writing row and the bar below it.
+        extendBody: true,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
             children: [
               ChatHeader(
                 partnerName: widget.partnerName,
@@ -433,20 +436,20 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
                 onToggleImportant: () =>
                     unawaited(_chat.setImportantOnly(!_chat.importantOnly)),
               ),
-              Expanded(child: _messages(context)),
-              ChatComposer(
-                controller: _text,
-                isUploading: _chat.isUploading,
-                onChanged: _chat.textChanged,
-                onSend: _send,
-                onImage: () => unawaited(_pickImage()),
-                recording: widget.voiceEnabled ? _voice : null,
-                onRecord: () => unawaited(_record()),
-                onDiscardVoice: () => unawaited(_voice.cancel()),
-                onSendVoice: () => unawaited(_sendVoice()),
-              ),
+              Expanded(child: Builder(builder: _messages)),
             ],
           ),
+        ),
+        bottomNavigationBar: ChatComposer(
+          controller: _text,
+          isUploading: _chat.isUploading,
+          onChanged: _chat.textChanged,
+          onSend: _send,
+          onImage: () => unawaited(_pickImage()),
+          recording: widget.voiceEnabled ? _voice : null,
+          onRecord: () => unawaited(_record()),
+          onDiscardVoice: () => unawaited(_voice.cancel()),
+          onSendVoice: () => unawaited(_sendVoice()),
         ),
       ),
     );
@@ -454,6 +457,7 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
 
   Widget _messages(BuildContext context) {
     final messages = _chat.messages;
+    final below = MediaQuery.paddingOf(context).bottom;
     if (messages.isEmpty) {
       if (_chat.isFirstLoad) {
         return const Center(child: CircularProgressIndicator());
@@ -511,7 +515,7 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
           controller: _scroll,
           reverse: true,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          padding: EdgeInsets.fromLTRB(12, 8, 12, 12 + below),
           itemCount: messages.length + (olderSpinner ? 1 : 0),
           itemBuilder: (context, index) {
             if (index == messages.length) {
@@ -559,7 +563,7 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
         if (_scrolledUp)
           Positioned(
             right: 12,
-            bottom: 12,
+            bottom: 12 + below,
             child: FloatingActionButton.small(
               heroTag: null,
               onPressed: _toNewest,
@@ -573,15 +577,18 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
 
   Widget _scrollable(Widget child) {
     return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: (constraints.maxHeight - 48).clamp(0, double.infinity),
+      builder: (context, constraints) {
+        final below = MediaQuery.paddingOf(context).bottom;
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + below),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: math.max(0, constraints.maxHeight - 48 - below),
+            ),
+            child: Center(child: child),
           ),
-          child: Center(child: child),
-        ),
-      ),
+        );
+      },
     );
   }
 }

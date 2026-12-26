@@ -21,7 +21,10 @@ enum AppFeature {
   /// phone can see it.
   homeWidgetPhoto(null, needsPhone: true),
   voiceMessages('voice_messages'),
-  wishList('wish_list');
+  wishList('wish_list'),
+
+  /// The bar at the bottom looks like glass. Without it the bar is plain.
+  glassBar(null, needsPhone: true);
 
   const AppFeature(
     this.serverName, {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:together/core/glass/glass_tab_bar.dart';
 import 'package:together/core/photo_picker.dart';
 import 'package:together/features/memories/memories_api.dart';
 import 'package:together/features/memories/together_v3_memories.dart';
@@ -51,13 +52,15 @@ void main() {
     useSmallPhone(tester, textScale: textScale);
     await tester.pumpWidget(
       testApp(
-        TogetherV3Memories(
-          onBack: () {},
-          api: api,
-          currentUserId: 'me',
-          partnerName: 'Laylo',
-          pickPhoto: (_, {required maxSize, required quality}) async =>
-              NewPhoto(tinyPhoto, 'a.png'),
+        underTabBar(
+          TogetherV3Memories(
+            onBack: () {},
+            api: api,
+            currentUserId: 'me',
+            partnerName: 'Laylo',
+            pickPhoto: (_, {required maxSize, required quality}) async =>
+                NewPhoto(tinyPhoto, 'a.png'),
+          ),
         ),
       ),
     );
@@ -78,6 +81,31 @@ void main() {
     await addPhoto(tester, 'Dengizda');
     expect(find.text('Dengizda'), findsOneWidget);
     expect(find.text('Hali xotira yo‘q'), findsNothing);
+  });
+
+  testWidgets('the last photos can be scrolled clear of the bar', (
+    tester,
+  ) async {
+    api.rows.addAll([
+      for (var i = 0; i < 11; i++)
+        {
+          'id': '$i',
+          'user_id': 'me',
+          'image_url': 'couple/me_$i.jpg',
+          'caption': 'Rasm $i',
+          'memory_date': '2026-12-01T00:00:00Z',
+        },
+    ]);
+    await open(tester);
+    expect(tester.getRect(find.byType(CustomScrollView)).bottom, 640);
+    final scroll = Scrollable.of(tester.element(find.byType(ChoiceChip).first))
+        .position;
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byKey(const ValueKey<dynamic>('10'))).bottom,
+      lessThan(tester.getRect(find.byType(GlassTabBar)).top),
+    );
   });
 
   testWidgets('a photo that did not get through waits for another try', (

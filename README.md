@@ -59,6 +59,10 @@ ko‘rinadi (`supabase/README.md`ga qarang):
   va ismlar bildirishnomada ko‘rinmaydi. Boshida o‘chiq turadi
 - Bosh ekran vidjeti: necha kundan beri birgasiz va oxirgi xotira surati.
   Suratni alohida o‘chirsa bo‘ladi. Bunga bazaga yangi fayl kerak emas
+- Shisha panel: pastki panel sahifa ustida suzib turadi, orqasi undan bukilib
+  ko‘rinadi, tanlangan bo‘limdagi pufakcha barmoqqa ergashadi. Telefon buni
+  ravon chiza olmasa, ilova o‘zi soddaroq ko‘rinishga o‘tadi. O‘chirilsa yoki
+  telefonda yuqori kontrast yoqilgan bo‘lsa, panel oddiy bo‘ladi
 
 Bir zumda keladigan push bildirishnoma (FCM) hali yo‘q, u bepul Firebase
 loyihasini talab qiladi. Presence taxminiy:

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -461,8 +462,15 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
         child: LayoutBuilder(
           builder: (context, constraints) => SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
+            padding: MediaQuery.paddingOf(context),
             child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              constraints: BoxConstraints(
+                minHeight: math.max(
+                  0,
+                  constraints.maxHeight -
+                      MediaQuery.paddingOf(context).vertical,
+                ),
+              ),
               child: Center(
                 child: error != null
                     ? EmptyStateWidget(
@@ -601,11 +609,11 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
                 ),
               ),
             SliverToBoxAdapter(
-              child: SizedBox(
-                height: 96,
-                child: _loadingMore
-                    ? const Center(child: CircularProgressIndicator())
-                    : null,
+              child: Container(
+                height: 72 + MediaQuery.paddingOf(context).bottom,
+                padding: const EdgeInsets.only(top: 16),
+                alignment: Alignment.topCenter,
+                child: _loadingMore ? const CircularProgressIndicator() : null,
               ),
             ),
           ],
@@ -959,46 +967,51 @@ class _MemoryDetailsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: PhotoAppBar(title: caption),
-      body: Column(
-        children: [
-          Expanded(
-            child: InteractiveViewer(
-              maxScale: 4,
-              child: Center(
-                child: _MemoryImage(
-                  signedUrlFuture: signedUrlFuture,
-                  fit: BoxFit.contain,
+      body: PhotoBody(
+        child: Column(
+          children: [
+            Expanded(
+              child: InteractiveViewer(
+                maxScale: 4,
+                child: Center(
+                  child: _MemoryImage(
+                    signedUrlFuture: signedUrlFuture,
+                    fit: BoxFit.contain,
+                  ),
                 ),
               ),
             ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (caption.isNotEmpty)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (caption.isNotEmpty)
+                      Text(
+                        caption,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                        ),
+                      ),
+                    if (date != null)
+                      Text(
+                        DateFormat('dd.MM.yyyy').format(date),
+                        style: const TextStyle(color: Colors.white70),
+                      ),
                     Text(
-                      caption,
-                      style: const TextStyle(color: Colors.white, fontSize: 18),
-                    ),
-                  if (date != null)
-                    Text(
-                      DateFormat('dd.MM.yyyy').format(date),
+                      tr(context, uz: 'Qo‘shgan: ', en: 'Added by: ') +
+                          authorName,
                       style: const TextStyle(color: Colors.white70),
                     ),
-                  Text(
-                    tr(context, uz: 'Qo‘shgan: ', en: 'Added by: ') +
-                        authorName,
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

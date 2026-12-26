@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart' show LocationAccuracy;
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:together/core/glass/glass_tab_bar.dart';
 import 'package:together/features/location/location_controller.dart';
 import 'package:together/features/location/location_map.dart';
 import 'package:together/features/location/location_problem.dart';
@@ -350,8 +351,8 @@ void main() {
           language: language,
           TickerMode(
             enabled: shown,
-            child: Scaffold(
-              body: LocationScreen(
+            child: underTabBar(
+              LocationScreen(
                 client: SupabaseClient(
                   'http://localhost',
                   'key',
@@ -454,7 +455,20 @@ void main() {
       await tester.pumpAndSettle();
       final map = tester.getRect(find.byType(LocationMap));
       final top = tester.getRect(find.text('Laylo')).bottom;
-      Rect free() => Rect.fromLTRB(map.left, top, map.right, map.bottom);
+      final card = tester.getRect(find.byType(SingleChildScrollView));
+      Rect free() => Rect.fromLTRB(map.left, top, map.right, card.top);
+      // The map goes on under the card and the bar, the rest stays above them.
+      expect(map.bottom, 640);
+      expect(
+        card.bottom,
+        lessThanOrEqualTo(tester.getRect(find.byType(GlassTabBar)).top),
+      );
+      for (final above in [
+        find.byType(MapCredit),
+        find.byTooltip('Mening joyim'),
+      ]) {
+        expect(tester.getRect(above).bottom, lessThan(card.top));
+      }
       const laylo = 'Laylo. Jonli, hozir';
       expect(free().contains(pin(tester, laylo)), isTrue);
       expect(free().contains(pin(tester, 'Siz. Jonli, hozir')), isTrue);

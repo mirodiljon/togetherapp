@@ -23,6 +23,7 @@ export 'core/app_errors.dart' show authErrorMessage;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks([
       'Inter',
@@ -83,12 +84,42 @@ class TogetherApp extends StatelessWidget {
         supportedLocales: LocaleController.supported,
         localeListResolutionCallback: LocaleController.resolve,
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) => _SystemBars(child: child!),
         home: AuthGate(
           themeController: themeController,
           localeController: localeController,
           features: features,
         ),
       ),
+    );
+  }
+}
+
+/// Lets the pages go on behind the clock and the phone's own buttons, on older
+/// phones too. The signs there are dark on a light page and light on a dark one.
+class _SystemBars extends StatelessWidget {
+  const _SystemBars({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final signs = dark ? Brightness.light : Brightness.dark;
+    // Before Android 10 the bar at the bottom has a place of its own.
+    final overThePage = MediaQuery.viewPaddingOf(context).bottom > 0;
+    return AnnotatedRegion(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: signs,
+        statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: overThePage
+            ? Colors.transparent
+            : theme.scaffoldBackgroundColor,
+        systemNavigationBarIconBrightness: signs,
+      ),
+      child: child,
     );
   }
 }

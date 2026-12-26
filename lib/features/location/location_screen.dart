@@ -190,7 +190,10 @@ class _LocationScreenState extends State<LocationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final below = MediaQuery.paddingOf(context).bottom;
     return SafeArea(
+      // The map goes on to the very edge of the screen.
+      bottom: false,
       child: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
@@ -198,57 +201,57 @@ class _LocationScreenState extends State<LocationScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           return LayoutBuilder(
-            builder: (context, box) => Column(
+            builder: (context, box) => Stack(
               children: [
-                Expanded(
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: LocationMap(
-                          key: _map,
-                          tiles: widget.tiles,
-                          people: [
-                            ?_meOnMap(),
-                            ?_onMap(_controller.partner, isMe: false),
-                          ],
-                          coveredTop: () =>
-                              (_card.currentContext?.size?.height ?? 0) + 12,
-                          onFindMe: _findMe,
-                          isFindingMe: _controller.isFindingMe,
+                Positioned.fill(
+                  child: LocationMap(
+                    key: _map,
+                    tiles: widget.tiles,
+                    people: [
+                      ?_meOnMap(),
+                      ?_onMap(_controller.partner, isMe: false),
+                    ],
+                    coveredTop: () =>
+                        (_card.currentContext?.size?.height ?? 0) + 12,
+                    onFindMe: _findMe,
+                    isFindingMe: _controller.isFindingMe,
+                    panel: Padding(
+                      padding: EdgeInsets.fromLTRB(12, 0, 12, below + 2),
+                      // With very large letters the map still gets half the
+                      // screen.
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: 560,
+                          maxHeight: (box.maxHeight - below) / 2,
                         ),
-                      ),
-                      Align(
-                        alignment: Alignment.topCenter,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 560),
-                            child: _PartnerCard(
-                              key: _card,
+                        child: _OverMap(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(14),
+                            child: _SharingPanel(
                               controller: _controller,
-                              screen: widget,
-                              onFollow: (id) => _map.currentState?.follow(id),
-                              onOpen: _openOutside,
+                              partnerName: widget.partnerName,
+                              onShare: _share,
+                              onStop: _stop,
                             ),
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-                // With very large letters the map still gets half the screen.
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: 592,
-                    maxHeight: box.maxHeight / 2,
-                  ),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                    child: _SharingPanel(
-                      controller: _controller,
-                      partnerName: widget.partnerName,
-                      onShare: _share,
-                      onStop: _stop,
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: _PartnerCard(
+                        key: _card,
+                        controller: _controller,
+                        screen: widget,
+                        onFollow: (id) => _map.currentState?.follow(id),
+                        onOpen: _openOutside,
+                      ),
                     ),
                   ),
                 ),
@@ -288,6 +291,29 @@ String _stateText(
       : tr(context, uz: 'Jonli, $ago', en: 'Live, $ago');
 }
 
+/// A card that floats over the map.
+class _OverMap extends StatelessWidget {
+  const _OverMap({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surface.withValues(alpha: 0.95),
+      elevation: 3,
+      shadowColor: Colors.black38,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+}
+
 /// The partner in one line, so that the map keeps the screen: who, how fresh,
 /// how far. A tap follows them.
 class _PartnerCard extends StatelessWidget {
@@ -317,15 +343,7 @@ class _PartnerCard extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Material(
-          color: theme.colorScheme.surface.withValues(alpha: 0.95),
-          elevation: 3,
-          shadowColor: Colors.black38,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: theme.colorScheme.outlineVariant),
-          ),
-          clipBehavior: Clip.antiAlias,
+        _OverMap(
           child: InkWell(
             onTap: partner == null || point == null
                 ? null
@@ -589,29 +607,30 @@ class _MyState extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        // With large letters the time left goes on a line of its own.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
           children: [
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  until == null
-                      ? tr(
-                          context,
-                          uz: 'Joylashuvingiz ulashilmoqda',
-                          en: 'You are sharing your location',
-                        )
-                      : tr(
-                          context,
-                          uz: 'Siz soat ${DateFormat.Hm().format(until)} gacha ko‘rinasiz',
-                          en: 'You are visible until ${DateFormat.Hm().format(until)}',
-                        ),
-                  style: theme.textTheme.titleSmall,
-                ),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                until == null
+                    ? tr(
+                        context,
+                        uz: 'Joylashuvingiz ulashilmoqda',
+                        en: 'You are sharing your location',
+                      )
+                    : tr(
+                        context,
+                        uz: 'Siz soat ${DateFormat.Hm().format(until)} gacha ko‘rinasiz',
+                        en: 'You are visible until ${DateFormat.Hm().format(until)}',
+                      ),
+                style: theme.textTheme.titleSmall,
               ),
             ),
-            if (minutes > 0) ...[
-              const SizedBox(width: 10),
+            if (minutes > 0)
               Text(
                 tr(
                   context,
@@ -622,7 +641,6 @@ class _MyState extends StatelessWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-            ],
           ],
         ),
         const SizedBox(height: 4),
