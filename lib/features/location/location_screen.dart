@@ -94,20 +94,11 @@ class _LocationScreenState extends State<LocationScreen> {
     super.dispose();
   }
 
-  Future<void> _share() async {
-    final started = await _controller.share(
-      languageCode: Localizations.localeOf(context).languageCode,
-    );
-    if (started && mounted) {
-      _say(
-        tr(
-          context,
-          uz: 'Joylashuvingiz bir soat davomida ko‘rinadi.',
-          en: 'Your location is visible for one hour.',
-        ),
-      );
-    }
-  }
+  // The panel itself says until when. A message on top of it would cover the
+  // button that ends the sharing.
+  Future<void> _share() => _controller.share(
+    languageCode: Localizations.localeOf(context).languageCode,
+  );
 
   Future<void> _stop() async {
     final stopped = await _controller.stop();
@@ -120,6 +111,15 @@ class _LocationScreenState extends State<LocationScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _findMe() async {
+    if (_controller.myPoint == null) {
+      if (!await _controller.findMe()) return;
+      // The map learns of the new pin with the next frame.
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (mounted) _map.currentState?.follow(widget.userId);
   }
 
   void _say(String text) {
@@ -164,7 +164,27 @@ class _LocationScreenState extends State<LocationScreen> {
       isLive: _controller.isLive(location),
       name: isMe ? widget.userName : widget.partnerName,
       label: '$name. ${_stateText(context, location, _controller.now)}',
+      updatedAt: location.updatedAt,
       avatarUrl: isMe ? widget.userAvatarUrl : widget.partnerAvatarUrl,
+    );
+  }
+
+  PersonOnMap? _meOnMap() {
+    final shared = _onMap(_controller.mine, isMe: true);
+    final point = _controller.myPoint;
+    if (shared != null || point == null) return shared;
+    return PersonOnMap(
+      id: widget.userId,
+      point: point,
+      isMe: true,
+      isLive: false,
+      isPrivate: true,
+      name: widget.userName,
+      label: tr(
+        context,
+        uz: 'Siz. Faqat sizga ko‘rinadi',
+        en: 'You. Only you can see this',
+      ),
     );
   }
 
@@ -188,11 +208,13 @@ class _LocationScreenState extends State<LocationScreen> {
                           key: _map,
                           tiles: widget.tiles,
                           people: [
-                            ?_onMap(_controller.mine, isMe: true),
+                            ?_meOnMap(),
                             ?_onMap(_controller.partner, isMe: false),
                           ],
                           coveredTop: () =>
                               (_card.currentContext?.size?.height ?? 0) + 12,
+                          onFindMe: _findMe,
+                          isFindingMe: _controller.isFindingMe,
                         ),
                       ),
                       Align(
@@ -201,11 +223,11 @@ class _LocationScreenState extends State<LocationScreen> {
                           padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 560),
-                            child: _People(
+                            child: _PartnerCard(
                               key: _card,
                               controller: _controller,
                               screen: widget,
-                              onShow: (point) => _map.currentState?.show(point),
+                              onFollow: (id) => _map.currentState?.follow(id),
                               onOpen: _openOutside,
                             ),
                           ),
@@ -221,7 +243,7 @@ class _LocationScreenState extends State<LocationScreen> {
                     maxHeight: box.maxHeight / 2,
                   ),
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                     child: _SharingPanel(
                       controller: _controller,
                       partnerName: widget.partnerName,
@@ -266,18 +288,20 @@ String _stateText(
       : tr(context, uz: 'Jonli, $ago', en: 'Live, $ago');
 }
 
-class _People extends StatelessWidget {
-  const _People({
+/// The partner in one line, so that the map keeps the screen: who, how fresh,
+/// how far. A tap follows them.
+class _PartnerCard extends StatelessWidget {
+  const _PartnerCard({
     super.key,
     required this.controller,
     required this.screen,
-    required this.onShow,
+    required this.onFollow,
     required this.onOpen,
   });
 
   final LocationController controller;
   final LocationScreen screen;
-  final ValueChanged<LatLng> onShow;
+  final ValueChanged<String> onFollow;
 
   /// Opens the phone's own map app, which knows the way there.
   final void Function(LatLng point, String name) onOpen;
@@ -285,10 +309,9 @@ class _People extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final mine = controller.mine;
     final partner = controller.partner;
-    final a = mine?.point;
-    final b = partner?.point;
+    final point = partner?.point;
+    final me = controller.myPoint;
     final error = controller.error;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -298,44 +321,65 @@ class _People extends StatelessWidget {
           color: theme.colorScheme.surface.withValues(alpha: 0.95),
           elevation: 3,
           shadowColor: Colors.black38,
-          borderRadius: BorderRadius.circular(18),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: theme.colorScheme.outlineVariant),
+          ),
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Person(
-                name: screen.partnerName,
-                avatarUrl: screen.partnerAvatarUrl,
-                state: _stateText(context, partner, controller.now),
-                live: controller.isLive(partner),
-                onShow: b == null ? null : () => onShow(b),
-                onOpen: b == null ? null : () => onOpen(b, screen.partnerName),
-              ),
-              const Divider(height: 1, indent: 14, endIndent: 14),
-              _Person(
-                name: tr(context, uz: 'Siz', en: 'You'),
-                avatarName: screen.userName,
-                avatarUrl: screen.userAvatarUrl,
-                state: _stateText(context, mine, controller.now),
-                live: controller.isLive(mine),
-                onShow: a == null ? null : () => onShow(a),
-              ),
-              if (a != null && b != null) ...[
-                const Divider(height: 1, indent: 14, endIndent: 14),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    tr(
-                      context,
-                      uz: 'Orangizda ${distanceLabel(metersBetween(a, b))}',
-                      en: '${distanceLabel(metersBetween(a, b))} apart',
-                    ),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleSmall,
+          child: InkWell(
+            onTap: partner == null || point == null
+                ? null
+                : () => onFollow(partner.userId),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 9, 4, 9),
+              child: Row(
+                children: [
+                  PersonAvatar(
+                    url: screen.partnerAvatarUrl,
+                    name: screen.partnerName,
+                    radius: 21,
                   ),
-                ),
-              ],
-            ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          screen.partnerName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        _State(
+                          text: _stateText(context, partner, controller.now),
+                          live: controller.isLive(partner),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (me != null && point != null)
+                    _Distance(
+                      metersBetween(me, point),
+                      isNow:
+                          controller.isLive(partner) &&
+                          (controller.mine == null ||
+                              controller.isLive(controller.mine)),
+                    ),
+                  if (point != null)
+                    IconButton(
+                      onPressed: () => onOpen(point, screen.partnerName),
+                      tooltip: tr(
+                        context,
+                        uz: 'Borish yo‘lini ko‘rish',
+                        en: 'Show the way there',
+                      ),
+                      icon: const Icon(Icons.directions_outlined),
+                    )
+                  else
+                    const SizedBox(width: 8),
+                ],
+              ),
+            ),
           ),
         ),
         if (error != null)
@@ -352,88 +396,65 @@ class _People extends StatelessWidget {
   }
 }
 
-class _Person extends StatelessWidget {
-  const _Person({
-    required this.name,
-    this.avatarName,
-    required this.avatarUrl,
-    required this.state,
-    required this.live,
-    required this.onShow,
-    this.onOpen,
-  });
+class _Distance extends StatelessWidget {
+  const _Distance(this.meters, {required this.isNow});
 
-  final String name;
+  final double meters;
 
-  /// Gives the picture its first letter where [name] is a word like "You".
-  final String? avatarName;
-  final String? avatarUrl;
-  final String state;
+  /// False while one of the two places is an old one.
+  final bool isNow;
+
+  @override
+  Widget build(BuildContext context) {
+    // Closer than this a phone can't tell where exactly it is.
+    final isTogether = meters < 50;
+    if (isTogether && !isNow) return const SizedBox.shrink();
+    final colors = Theme.of(context).colorScheme;
+    final label = isTogether
+        ? tr(context, uz: 'Yonma-yon', en: 'Side by side')
+        : distanceLabel(meters);
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: Text(
+        label,
+        semanticsLabel: isTogether
+            ? null
+            : tr(context, uz: 'Orangizda $label', en: '$label apart'),
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: isNow ? colors.primary : colors.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+class _State extends StatelessWidget {
+  const _State({required this.text, required this.live});
+
+  final String text;
   final bool live;
-
-  /// Moves the map to this person.
-  final VoidCallback? onShow;
-  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
-      onTap: onShow,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
-        child: Row(
-          children: [
-            PersonAvatar(url: avatarUrl, name: avatarName ?? name, radius: 18),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  Row(
-                    children: [
-                      if (live) ...[
-                        const Icon(
-                          Icons.circle,
-                          size: 9,
-                          color: TogetherColors.success,
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Expanded(
-                        child: Text(
-                          state,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+    return Row(
+      children: [
+        if (live) ...[
+          const Icon(Icons.circle, size: 9, color: TogetherColors.success),
+          const SizedBox(width: 6),
+        ],
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
-            if (onOpen != null)
-              IconButton(
-                onPressed: onOpen,
-                tooltip: tr(
-                  context,
-                  uz: 'Borish yo‘lini ko‘rish',
-                  en: 'Show the way there',
-                ),
-                icon: const Icon(Icons.directions_outlined),
-              ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -457,7 +478,6 @@ class _SharingPanel extends StatelessWidget {
     final theme = Theme.of(context);
     final busy = controller.isBusy;
     final sharing = controller.isSharing;
-    final until = controller.mine?.expiresAt;
     final notice = controller.notice;
     final hour = tr(context, uz: 'Yana 1 soat', en: 'One more hour');
     return Column(
@@ -469,7 +489,9 @@ class _SharingPanel extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 10),
             child: _notice(context, notice),
           ),
-        if (sharing)
+        if (sharing) ...[
+          _MyState(controller: controller),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -491,8 +513,8 @@ class _SharingPanel extends StatelessWidget {
                 ),
               ],
             ],
-          )
-        else
+          ),
+        ] else ...[
           FilledButton.icon(
             onPressed: busy ? null : onShare,
             icon: busy
@@ -506,36 +528,31 @@ class _SharingPanel extends StatelessWidget {
               ),
             ),
           ),
-        const SizedBox(height: 8),
-        Text(
-          sharing
-              ? until == null
-                    ? tr(
-                        context,
-                        uz: 'Joylashuvingiz ulashilmoqda.',
-                        en: 'Your location is being shared.',
-                      )
-                    : tr(
-                        context,
-                        uz: 'Joylashuvingiz soat ${DateFormat.Hm().format(until)} gacha ko‘rinadi.',
-                        en: 'Your location is visible until ${DateFormat.Hm().format(until)}.',
-                      )
-              : kIsWeb
-              ? tr(
-                  context,
-                  uz: '$partnerName sizni 1 soat ko‘radi. Bu sahifa ochiq tursin.',
-                  en: '$partnerName will see you for 1 hour. Keep this page open.',
-                )
-              : tr(
-                  context,
-                  uz: '$partnerName sizni 1 soat ko‘radi. Istalgan payt to‘xtata olasiz.',
-                  en: '$partnerName will see you for 1 hour. You can stop at any time.',
-                ),
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+          const SizedBox(height: 8),
+          Text(
+            controller.myPoint != null
+                ? tr(
+                    context,
+                    uz: 'Xaritadagi joyingizni hozir faqat o‘zingiz ko‘ryapsiz.',
+                    en: 'Only you can see your place on the map right now.',
+                  )
+                : kIsWeb
+                ? tr(
+                    context,
+                    uz: '$partnerName sizni 1 soat ko‘radi. Bu sahifa ochiq tursin.',
+                    en: '$partnerName will see you for 1 hour. Keep this page open.',
+                  )
+                : tr(
+                    context,
+                    uz: '$partnerName sizni 1 soat ko‘radi. Istalgan payt to‘xtata olasiz.',
+                    en: '$partnerName will see you for 1 hour. You can stop at any time.',
+                  ),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -552,6 +569,78 @@ class _SharingPanel extends StatelessWidget {
       text: locationErrorText(context, notice),
       action: fixable ? tr(context, uz: 'Sozlamalar', en: 'Settings') : null,
       onAction: () => controller.openSettingsFor(problem!),
+    );
+  }
+}
+
+/// That I am visible, how fresh my place is, and how much time is left.
+class _MyState extends StatelessWidget {
+  const _MyState({required this.controller});
+
+  final LocationController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final mine = controller.mine;
+    final until = mine?.expiresAt;
+    final left = until?.difference(controller.now);
+    final minutes = left == null ? 0 : (left.inSeconds / 60).ceil();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  until == null
+                      ? tr(
+                          context,
+                          uz: 'Joylashuvingiz ulashilmoqda',
+                          en: 'You are sharing your location',
+                        )
+                      : tr(
+                          context,
+                          uz: 'Siz soat ${DateFormat.Hm().format(until)} gacha ko‘rinasiz',
+                          en: 'You are visible until ${DateFormat.Hm().format(until)}',
+                        ),
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+            ),
+            if (minutes > 0) ...[
+              const SizedBox(width: 10),
+              Text(
+                tr(
+                  context,
+                  uz: '$minutes daqiqa qoldi',
+                  en: '$minutes min left',
+                ),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 4),
+        _State(
+          text: _stateText(context, mine, controller.now),
+          live: controller.isLive(mine),
+        ),
+        if (minutes > 0) ...[
+          const SizedBox(height: 8),
+          ExcludeSemantics(
+            child: LinearProgressIndicator(
+              value: (minutes / 60).clamp(0, 1),
+              minHeight: 5,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

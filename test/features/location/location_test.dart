@@ -65,6 +65,13 @@ class FakeSharing implements LocationSharing {
   }
 
   @override
+  Future<LatLng> whereAmI() async {
+    calls.add('where');
+    if (failure case final failure?) throw failure;
+    return const LatLng(41.3, 69.2);
+  }
+
+  @override
   Future<void> extend() async => calls.add('extend');
 
   @override
@@ -369,7 +376,7 @@ void main() {
     testWidgets('says what sharing means before it starts', (tester) async {
       useSmallPhone(tester, textScale: 1.3);
       await open(tester);
-      expect(find.text('Ulashmayapti'), findsNWidgets(2));
+      expect(find.text('Ulashmayapti'), findsOneWidget);
       expect(find.textContaining('Laylo sizni 1 soat ko‘radi'), findsOneWidget);
       expect(sharing.calls, isEmpty);
       expect(tester.takeException(), isNull);
@@ -388,10 +395,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(sharing.calls, ['start uz']);
       expect(find.text('Jonli, hozir'), findsNWidgets(2));
-      expect(find.text('Orangizda 1.1 km'), findsOneWidget);
+      expect(find.text('1.1 km'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Orangizda 1.1 km')), findsOneWidget);
       expect(find.bySemanticsLabel('Laylo. Jonli, hozir'), findsOneWidget);
       expect(find.bySemanticsLabel('Siz. Jonli, hozir'), findsOneWidget);
-      expect(find.textContaining('gacha ko‘rinadi'), findsOneWidget);
+      expect(find.textContaining('gacha ko‘rinasiz'), findsOneWidget);
+      expect(find.text('60 daqiqa qoldi'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.text('Yana 1 soat'));
@@ -415,6 +424,20 @@ void main() {
       expect(sharing.calls, ['start en', 'settings gpsOff']);
     });
 
+    testWidgets('two people in one place are not zero meters apart', (
+      tester,
+    ) async {
+      feed.rows = [at('me', DateTime.now()), at('you', DateTime.now())];
+      await open(tester);
+      expect(find.text('Yonma-yon'), findsOneWidget);
+      // Nobody knows where they are now.
+      feed.onMoved!(
+        at('you', DateTime.now().subtract(const Duration(minutes: 6))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Yonma-yon'), findsNothing);
+    });
+
     Offset pin(WidgetTester tester, String label) =>
         tester.getCenter(find.bySemanticsLabel(label));
 
@@ -430,7 +453,7 @@ void main() {
       await open(tester);
       await tester.pumpAndSettle();
       final map = tester.getRect(find.byType(LocationMap));
-      final top = tester.getRect(find.textContaining('Orangizda')).bottom;
+      final top = tester.getRect(find.text('Laylo')).bottom;
       Rect free() => Rect.fromLTRB(map.left, top, map.right, map.bottom);
       const laylo = 'Laylo. Jonli, hozir';
       expect(free().contains(pin(tester, laylo)), isTrue);
@@ -470,6 +493,70 @@ void main() {
       await tester.pumpAndSettle();
       expect((pin(tester, laylo) - start).distance, lessThan(25));
       expect(find.byTooltip('Joylashuvga qaytish'), findsNothing);
+    });
+
+    testWidgets('a tapped person is followed until the map is moved', (
+      tester,
+    ) async {
+      useSmallPhone(tester);
+      final now = DateTime.now();
+      feed.rows = [
+        at('me', now),
+        at('you', now, point: const LatLng(41.36, 69.28)),
+      ];
+      await open(tester);
+      await tester.pumpAndSettle();
+      const laylo = 'Laylo. Jonli, hozir';
+      await tester.tap(find.text('Laylo'));
+      await tester.pumpAndSettle();
+      final middle = pin(tester, laylo);
+
+      feed.onMoved!(at('you', now, point: const LatLng(41.363, 69.284)));
+      await tester.pumpAndSettle();
+      expect((pin(tester, laylo) - middle).distance, lessThan(3));
+
+      await tester.tap(find.byTooltip('Yaqinlashtirish'));
+      await tester.pumpAndSettle();
+      expect((pin(tester, laylo) - middle).distance, lessThan(3));
+
+      await tester.dragFrom(
+        tester.getRect(find.byType(LocationMap)).centerLeft +
+            const Offset(20, 60),
+        const Offset(60, 40),
+      );
+      await tester.pumpAndSettle();
+      final dragged = pin(tester, laylo);
+      feed.onMoved!(at('you', now, point: const LatLng(41.3631, 69.284)));
+      await tester.pumpAndSettle();
+      expect((pin(tester, laylo) - middle).distance, greaterThan(20));
+      expect((pin(tester, laylo) - dragged).distance, lessThan(60));
+    });
+
+    testWidgets('finding me tells nobody', (tester) async {
+      useSmallPhone(tester);
+      final now = DateTime.now();
+      feed.rows = [at('you', now, point: const LatLng(41.31, 69.2))];
+      await open(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('1.1 km'), findsNothing);
+      await tester.tap(find.byTooltip('Mening joyim'));
+      await tester.pumpAndSettle();
+      expect(sharing.calls, ['where']);
+      expect(
+        find.bySemanticsLabel('Siz. Faqat sizga ko‘rinadi'),
+        findsOneWidget,
+      );
+      expect(find.text('1.1 km'), findsOneWidget);
+      expect(find.text('Joylashuvimni ulashish'), findsOneWidget);
+      expect(find.textContaining('faqat o‘zingiz ko‘ryapsiz'), findsOneWidget);
+    });
+
+    testWidgets('says why it can not find me', (tester) async {
+      sharing.failure = const LocationException(LocationProblem.gpsOff);
+      await open(tester, language: 'en');
+      await tester.tap(find.byTooltip('My place'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Location is off'), findsOneWidget);
     });
 
     testWidgets('a pin glides to its new place', (tester) async {

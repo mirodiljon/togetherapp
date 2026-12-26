@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/couple_changes.dart';
@@ -80,6 +81,8 @@ class LocationController extends ChangeNotifier {
   bool _disposed = false;
   Object? _error;
   Object? _notice;
+  LatLng? _here;
+  bool _findingMe = false;
 
   bool get isFirstLoad => !_loadedOnce && _error == null;
   bool get isBusy => _busy;
@@ -94,6 +97,10 @@ class LocationController extends ChangeNotifier {
   SharedLocation? get partner => _visible(
     _byUser.values.where((location) => location.userId != userId).firstOrNull,
   );
+
+  /// Where I am: as shared, or as only this screen knows it.
+  LatLng? get myPoint => mine?.point ?? _here;
+  bool get isFindingMe => _findingMe;
 
   /// Also true when only the last point is left on the server, for example
   /// after the phone was restarted: that can be stopped as well.
@@ -136,6 +143,8 @@ class LocationController extends ChangeNotifier {
     _stopListening = null;
     _timer?.cancel();
     _timer = null;
+    // It isn't followed, so it would be wrong by the time somebody is back.
+    _here = null;
   }
 
   @visibleForTesting
@@ -165,6 +174,25 @@ class LocationController extends ChangeNotifier {
       _do(() => _sharing.start(languageCode: languageCode));
 
   Future<bool> extend() => _do(_sharing.extend);
+
+  /// Puts me on my own map. The partner sees nothing of it.
+  Future<bool> findMe() async {
+    if (_findingMe) return false;
+    _findingMe = true;
+    _notice = null;
+    _changed();
+    try {
+      final here = await _sharing.whereAmI();
+      if (_timer != null) _here = here;
+      return _here != null;
+    } catch (error) {
+      _notice = error;
+      return false;
+    } finally {
+      _findingMe = false;
+      _changed();
+    }
+  }
 
   Future<bool> stop() => _do(() async {
     try {
@@ -215,6 +243,8 @@ class LocationController extends ChangeNotifier {
   }
 
   void _changed() {
+    // Must not come back as an old place after the sharing ends.
+    if (mine?.point != null) _here = null;
     if (!_disposed) notifyListeners();
   }
 

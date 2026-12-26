@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/supabase_config.dart';
@@ -19,6 +20,9 @@ abstract interface class LocationSharing {
   /// Starts sharing for an hour. Throws a [LocationException] when something
   /// is in the way.
   Future<void> start({required String languageCode});
+
+  /// Where this phone is, for its own screen. Nothing is sent anywhere.
+  Future<LatLng> whereAmI();
 
   /// Another full hour from now.
   Future<void> extend();
@@ -131,6 +135,13 @@ class LocationSharingService implements LocationSharing {
   }
 
   @override
+  Future<LatLng> whereAmI() async {
+    await _checkLocation();
+    final fix = await _firstFix();
+    return LatLng(fix.latitude, fix.longitude);
+  }
+
+  @override
   Future<void> extend() async {
     final token = await _freshToken();
     await _client.rpc<void>('start_my_location_sharing');
@@ -187,7 +198,7 @@ class LocationSharingService implements LocationSharing {
     }
   }
 
-  Future<void> _checkPermissions() async {
+  Future<void> _checkLocation() async {
     if (!await Geolocator.isLocationServiceEnabled()) {
       throw const LocationException(LocationProblem.gpsOff);
     }
@@ -205,6 +216,11 @@ class LocationSharingService implements LocationSharing {
         permission != LocationPermission.always) {
       throw const LocationException(LocationProblem.denied);
     }
+  }
+
+  /// Sharing also needs its notification, so that it can't go unnoticed.
+  Future<void> _checkPermissions() async {
+    await _checkLocation();
     if (kIsWeb) return;
     var notifications =
         await FlutterForegroundTask.checkNotificationPermission();
