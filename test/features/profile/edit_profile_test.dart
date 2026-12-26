@@ -1,20 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:together/core/photo_picker.dart';
 import 'package:together/features/profile/together_v3_edit_profile.dart';
 
 import '../../support/app.dart';
 
 void main() {
-  final client = SupabaseClient(
-    'http://localhost',
-    'key',
-    authOptions: const AuthClientOptions(autoRefreshToken: false),
-  );
-
   Future<List<Map<String, dynamic>>> open(
     WidgetTester tester, {
     Object? failure,
+    NewPhoto? photo,
   }) async {
     final saved = <Map<String, dynamic>>[];
     useSmallPhone(tester);
@@ -25,16 +20,17 @@ void main() {
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => EditProfileV3Screen(
-                  client: client,
                   initialProfile: const {
                     'display_name': 'Aziz',
                     'bio': 'Tog‘ va musiqa',
                     'emoji_status': '😊',
                   },
                   currentAvatarUrl: null,
-                  onSave: (changes) async {
+                  pickPhoto: (_, {required maxSize, required quality}) async =>
+                      photo,
+                  onSave: (changes, {photo}) async {
                     if (failure != null) throw failure;
-                    saved.add(changes);
+                    saved.add({...changes, 'photo': ?photo?.name});
                   },
                 ),
               ),
@@ -77,6 +73,18 @@ void main() {
       },
     ]);
     expect(find.text('open'), findsOneWidget);
+  });
+
+  testWidgets('a new photo shows at once and is saved', (tester) async {
+    final saved = await open(tester, photo: NewPhoto(tinyPhoto, 'yangi.png'));
+
+    await tester.tap(find.text('Rasmni almashtirish'));
+    await tester.pumpAndSettle();
+    final shown = tester.widget<CircleAvatar>(find.byType(CircleAvatar).first);
+    expect(shown.backgroundImage, isA<MemoryImage>());
+    await save(tester);
+
+    expect(saved.single['photo'], 'yangi.png');
   });
 
   testWidgets('does not save without a name', (tester) async {

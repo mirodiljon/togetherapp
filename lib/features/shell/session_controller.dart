@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/photo_picker.dart';
+
 /// The pair as the server knows it.
 @immutable
 class PairInfo {
@@ -26,6 +28,32 @@ abstract interface class SessionApi {
   Future<PairInfo?> loadPair();
   Future<String> signAvatar(String path);
   Future<void> saveProfile(Map<String, dynamic> changes);
+
+  /// Stores a new profile photo and returns its path.
+  Future<String> uploadAvatar(NewPhoto photo);
+
+  /// Deletes this person's own profile photos that are not in [keep].
+  Future<void> removeOldAvatars(Set<String> keep);
+}
+
+/// Where a new profile photo goes: `<user>/avatar_<digits>.<ext>`, the only
+/// shape the storage rules accept.
+({String path, String contentType}) avatarUploadTarget(
+  String userId,
+  String fileName,
+  DateTime now,
+) {
+  final dot = fileName.lastIndexOf('.');
+  final raw = dot == -1 ? '' : fileName.substring(dot + 1).toLowerCase();
+  final (ext, type) = switch (raw) {
+    'png' => ('png', 'image/png'),
+    'webp' => ('webp', 'image/webp'),
+    _ => ('jpg', 'image/jpeg'),
+  };
+  return (
+    path: '$userId/avatar_${now.millisecondsSinceEpoch}.$ext',
+    contentType: type,
+  );
 }
 
 /// Who is signed in, who their partner is, and the two photos.
@@ -46,6 +74,7 @@ class SessionController extends ChangeNotifier {
   Map<String, dynamic>? _profile;
   PairInfo? _pair;
   String? _avatarUrl;
+  ({NewPhoto photo, String path})? _sentPhoto;
   String? _partnerAvatarUrl;
   Object? _error;
   bool _loading = true;
@@ -119,9 +148,34 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  Future<void> saveProfile(Map<String, dynamic> changes) async {
-    await _api.saveProfile(changes);
+  /// Finishes once the changes are stored, and throws when they are not.
+  Future<void> saveProfile(
+    Map<String, dynamic> changes, {
+    NewPhoto? photo,
+  }) async {
+    String? path;
+    if (photo != null) {
+      // Trying again after a failure does not send the photo a second time.
+      final sent = _sentPhoto;
+      path = sent != null && identical(sent.photo, photo)
+          ? sent.path
+          : await _api.uploadAvatar(photo);
+      _sentPhoto = (photo: photo, path: path);
+    }
+    final all = {...changes, 'avatar_path': ?path};
+    await _api.saveProfile(all);
+    _sentPhoto = null;
+    final before = _text(_profile?['avatar_path']);
+    // Stored is stored, even when the refresh below finds no connection.
+    _profile = {...?_profile, ...all};
     await refresh();
+    if (path == null) return;
+    try {
+      // The partner's phone may still show the photo before this one.
+      await _api.removeOldAvatars({path, ?before});
+    } catch (error) {
+      if (kDebugMode) debugPrint('Old avatars: $error');
+    }
   }
 
   /// A missing photo must never keep the app from opening.
@@ -229,13 +283,44 @@ class SupabaseSessionApi implements SessionApi {
       _client.storage.from('avatars').createSignedUrl(path, 3600);
 
   @override
-  Future<void> saveProfile(Map<String, dynamic> changes) {
-    return _client
+  Future<void> saveProfile(Map<String, dynamic> changes) async {
+    // The database skips rows it does not allow without an error.
+    final saved = await _client
         .from('profiles')
         .update({
           ...changes,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         })
-        .eq('id', _client.auth.currentUser!.id);
+        .eq('id', _client.auth.currentUser!.id)
+        .select('id');
+    if (saved.isEmpty) throw StateError('The profile was not saved.');
+  }
+
+  @override
+  Future<String> uploadAvatar(NewPhoto photo) async {
+    final target = avatarUploadTarget(
+      _client.auth.currentUser!.id,
+      photo.name,
+      DateTime.now(),
+    );
+    await _client.storage
+        .from('avatars')
+        .uploadBinary(
+          target.path,
+          photo.bytes,
+          fileOptions: FileOptions(contentType: target.contentType),
+        );
+    return target.path;
+  }
+
+  @override
+  Future<void> removeOldAvatars(Set<String> keep) async {
+    final folder = _client.auth.currentUser!.id;
+    final bucket = _client.storage.from('avatars');
+    final old = [
+      for (final file in await bucket.list(path: folder))
+        if (!keep.contains('$folder/${file.name}')) '$folder/${file.name}',
+    ];
+    if (old.isNotEmpty) await bucket.remove(old);
   }
 }

@@ -100,7 +100,9 @@ class SupabaseChatApi implements ChatApi {
         );
     try {
       return await _insert({...values, 'media_url': target.path});
-    } catch (_) {
+    } on PostgrestException {
+      // Refused, so no message points at the file. After a lost connection
+      // nobody knows, and a message without its file is worse than a spare one.
       await _removeFile(target.path);
       rethrow;
     }

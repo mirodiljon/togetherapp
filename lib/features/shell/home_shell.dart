@@ -18,6 +18,7 @@ import '../diary/diary_screen.dart';
 import '../chat/together_v3_chat.dart';
 import '../home/together_v3_home.dart';
 import '../home_widget/home_widget.dart';
+import '../memories/memories_api.dart';
 import '../memories/together_v3_memories.dart';
 import '../notifications/app_notifications_controller.dart';
 import '../notifications/closed_app_news.dart';
@@ -464,7 +465,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => EditProfileV3Screen(
-          client: widget.client,
           initialProfile: _session.profile ?? const {},
           currentAvatarUrl: _session.avatarUrl,
           onSave: _session.saveProfile,
@@ -593,9 +593,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       HomeTab.memories => TogetherV3Memories(
         key: ValueKey('memories-$coupleId'),
         onBack: _goHome,
-        coupleId: coupleId!,
+        api: SupabaseMemoriesApi(
+          widget.client,
+          coupleId: coupleId!,
+          userId: userId,
+        ),
         currentUserId: userId,
-        partnerId: _session.partnerId ?? '',
         partnerName: partnerName,
       ),
     };

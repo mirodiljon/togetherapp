@@ -1,11 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_errors.dart';
 import '../../core/localization.dart';
+import '../../core/photo_picker.dart';
 import '../../core/theme/together_colors.dart';
 import '../../core/theme/together_glass.dart';
 import '../../core/widgets/glass_button.dart';
@@ -13,41 +10,22 @@ import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/glass_text_field.dart';
 import '../../core/widgets/person_avatar.dart';
 
-/// Where a new profile photo goes: `<user>/avatar_<digits>.<ext>`, the only
-/// shape the storage rules accept.
-({String path, String contentType}) avatarUploadTarget(
-  String userId,
-  String fileName,
-  DateTime now,
-) {
-  final dot = fileName.lastIndexOf('.');
-  final raw = dot == -1 ? '' : fileName.substring(dot + 1).toLowerCase();
-  final (ext, type) = switch (raw) {
-    'png' => ('png', 'image/png'),
-    'webp' => ('webp', 'image/webp'),
-    _ => ('jpg', 'image/jpeg'),
-  };
-  return (
-    path: '$userId/avatar_${now.millisecondsSinceEpoch}.$ext',
-    contentType: type,
-  );
-}
-
 class EditProfileV3Screen extends StatefulWidget {
   const EditProfileV3Screen({
     super.key,
-    required this.client,
     required this.initialProfile,
     required this.currentAvatarUrl,
     required this.onSave,
+    this.pickPhoto = pickPhotoFromPhone,
   });
 
-  final SupabaseClient client;
   final Map<String, dynamic> initialProfile;
   final String? currentAvatarUrl;
 
   /// Finishes once the changes are stored, and throws when they are not.
-  final Future<void> Function(Map<String, dynamic> changes) onSave;
+  final Future<void> Function(Map<String, dynamic> changes, {NewPhoto? photo})
+  onSave;
+  final PhotoPicker pickPhoto;
 
   @override
   State<EditProfileV3Screen> createState() => _EditProfileV3ScreenState();
@@ -67,7 +45,7 @@ class _EditProfileV3ScreenState extends State<EditProfileV3Screen> {
   late final _bio = TextEditingController(text: _initial('bio'));
   late final _phone = TextEditingController(text: _initial('phone_number'));
   late String _emoji = _initial('emoji_status');
-  XFile? _photo;
+  NewPhoto? _photo;
   bool _picking = false;
   bool _saving = false;
 
@@ -120,77 +98,14 @@ class _EditProfileV3ScreenState extends State<EditProfileV3Screen> {
 
   Future<void> _choosePhoto() async {
     if (_picking || _saving) return;
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: Text(
-                tr(sheet, uz: 'Galereyadan tanlash', en: 'From the gallery'),
-              ),
-              onTap: () => Navigator.pop(sheet, ImageSource.gallery),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: Text(tr(sheet, uz: 'Rasmga olish', en: 'Take a photo')),
-              onTap: () => Navigator.pop(sheet, ImageSource.camera),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-    if (source == null || !mounted) return;
     setState(() => _picking = true);
-    try {
-      // 800 points is plenty for the largest avatar in the app.
-      final photo = await ImagePicker().pickImage(
-        source: source,
-        maxWidth: 800,
-        maxHeight: 800,
-        imageQuality: 85,
-      );
-      if (photo != null && mounted) setState(() => _photo = photo);
-    } catch (_) {
-      if (!mounted) return;
-      _say(
-        source == ImageSource.camera
-            ? tr(
-                context,
-                uz: 'Kamera ochilmadi. Telefon sozlamalarida ruxsatni '
-                    'tekshiring.',
-                en: 'The camera did not open. Check its permission in the '
-                    'phone settings.',
-              )
-            : tr(
-                context,
-                uz: 'Rasm ochilmadi. Boshqasini tanlab ko‘ring.',
-                en: 'The photo did not open. Try another one.',
-              ),
-      );
-    } finally {
-      if (mounted) setState(() => _picking = false);
-    }
-  }
-
-  Future<String> _upload(XFile photo) async {
-    final target = avatarUploadTarget(
-      widget.client.auth.currentUser!.id,
-      photo.name,
-      DateTime.now(),
-    );
-    await widget.client.storage
-        .from('avatars')
-        .uploadBinary(
-          target.path,
-          await photo.readAsBytes(),
-          fileOptions: FileOptions(contentType: target.contentType),
-        );
-    return target.path;
+    // 800 points is plenty for the largest avatar in the app.
+    final photo = await widget.pickPhoto(context, maxSize: 800, quality: 85);
+    if (!mounted) return;
+    setState(() {
+      _picking = false;
+      _photo = photo ?? _photo;
+    });
   }
 
   Future<void> _save() async {
@@ -199,15 +114,12 @@ class _EditProfileV3ScreenState extends State<EditProfileV3Screen> {
     setState(() => _saving = true);
     final navigator = Navigator.of(context);
     try {
-      final photo = _photo;
-      final path = photo == null ? null : await _upload(photo);
       await widget.onSave({
         'display_name': _name.text.trim(),
         'bio': _bio.text.trim(),
         'phone_number': _phone.text.trim(),
         'emoji_status': _emoji,
-        'avatar_path': ?path,
-      });
+      }, photo: _photo);
       if (!mounted) return;
       _photo = null;
       setState(() => _saving = false);
@@ -363,7 +275,7 @@ class _EditProfileV3ScreenState extends State<EditProfileV3Screen> {
                 else
                   CircleAvatar(
                     radius: radius,
-                    backgroundImage: FileImage(File(photo.path)),
+                    backgroundImage: MemoryImage(photo.bytes),
                   ),
                 if (_picking) const CircularProgressIndicator(),
                 const Positioned(

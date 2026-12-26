@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:together/core/photo_picker.dart';
 import 'package:together/features/shell/session_controller.dart';
 
 class FakeSessionApi implements SessionApi {
@@ -39,6 +40,11 @@ class FakeSessionApi implements SessionApi {
   @override
   Future<void> saveProfile(Map<String, dynamic> changes) async =>
       profile = {...profile, ...changes};
+
+  @override
+  Future<String> uploadAvatar(NewPhoto photo) async => 'me/${photo.name}';
+  @override
+  Future<void> removeOldAvatars(Set<String> keep) async {}
 }
 
 void main() {

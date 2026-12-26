@@ -1,14 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_errors.dart';
-import '../../core/couple_changes.dart';
 import '../../core/localization.dart';
-import '../../core/media_files.dart';
+import '../../core/photo_picker.dart';
 import '../../core/theme/together_colors.dart';
 import '../../core/theme/together_typography.dart';
 import '../../core/widgets/empty_state_widget.dart';
@@ -16,6 +13,7 @@ import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/glass_loading.dart';
 import '../../core/widgets/gradient_background.dart';
 import '../../core/widgets/photo_app_bar.dart';
+import 'memories_api.dart';
 
 /// Shared private photo memories for the pair.
 ///
@@ -26,20 +24,18 @@ import '../../core/widgets/photo_app_bar.dart';
 /// * Pictures are shown through short-lived signed URLs.
 class TogetherV3Memories extends StatefulWidget {
   final VoidCallback onBack;
-  final String coupleId;
+  final MemoriesApi api;
   final String currentUserId;
-  final String partnerId;
   final String partnerName;
-  final List<Map<String, dynamic>> initialMemories;
+  final PhotoPicker pickPhoto;
 
   const TogetherV3Memories({
     super.key,
     required this.onBack,
-    required this.coupleId,
+    required this.api,
     required this.currentUserId,
-    required this.partnerId,
     required this.partnerName,
-    this.initialMemories = const [],
+    this.pickPhoto = pickPhotoFromPhone,
   });
 
   @override
@@ -49,12 +45,10 @@ class TogetherV3Memories extends StatefulWidget {
 enum _MemoryFilter { all, favorites }
 
 class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
-  static const _bucket = 'memories';
   static const _pageSize = 60;
   static const _maxCaptionLength = 200;
 
-  final SupabaseClient _supabase = Supabase.instance.client;
-  final ImagePicker _picker = ImagePicker();
+  late final MemoriesApi _api = widget.api;
   final TextEditingController _searchController = TextEditingController();
   final Map<String, _SignedUrl> _signedUrls = {};
 
@@ -66,39 +60,38 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
   bool _loadingMore = false;
   bool _loading = true;
   Object? _error;
+  bool _choosing = false;
   bool _uploading = false;
+
+  /// A memory that did not get through, kept with its photo and caption.
+  NewMemory? _unsent;
+  Object? _unsentReason;
   _MemoryFilter _filter = _MemoryFilter.all;
   String _search = '';
-  RealtimeChannel? _channel;
+  void Function()? _stopListening;
   Timer? _reloadDebounce;
-
-  bool get _hasCouple =>
-      widget.coupleId.isNotEmpty && widget.currentUserId.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
-    _memories = List.from(widget.initialMemories);
-    if (!_hasCouple) {
-      _loading = false;
-      return;
-    }
     unawaited(_loadMemories());
-    _subscribeRealtime();
+    _stopListening = _api.listen(
+      onStored: _reloadSoon,
+      onDeleted: (id) {
+        if (_memories.any((memory) => memory['id'] == id)) _reloadSoon();
+      },
+    );
   }
 
   @override
   void dispose() {
     _reloadDebounce?.cancel();
-    final channel = _channel;
-    _channel = null;
-    if (channel != null) unawaited(_supabase.removeChannel(channel));
+    _stopListening?.call();
     _searchController.dispose();
     super.dispose();
   }
 
   Future<void> _loadMemories({bool showSpinner = true}) async {
-    if (!_hasCouple) return;
     if (showSpinner && mounted) {
       setState(() {
         _loading = true;
@@ -107,13 +100,7 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
     }
     final limit = _loadLimit;
     try {
-      final rows = await _supabase
-          .from('memories')
-          .select()
-          .eq('couple_id', widget.coupleId)
-          .order('memory_date', ascending: false)
-          .order('created_at', ascending: false)
-          .limit(limit);
+      final rows = await _api.newest(limit);
       if (!mounted) return;
       setState(() {
         _memories = rows.map((row) => Map<String, dynamic>.from(row)).toList();
@@ -146,22 +133,6 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
       unawaited(_loadMore());
     }
     return false;
-  }
-
-  void _subscribeRealtime() {
-    _channel = _supabase
-        .channel('v3_memories_${widget.coupleId}')
-        .onCoupleChanges(
-          table: 'memories',
-          coupleId: widget.coupleId,
-          onStored: (_) => _reloadSoon(),
-          onDeleted: (key) {
-            if (_memories.any((memory) => memory['id'] == key['id'])) {
-              _reloadSoon();
-            }
-          },
-        )
-        .subscribe();
   }
 
   /// Several changes can arrive at once; reload only once, quietly.
@@ -213,7 +184,7 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
 
   Future<String?> _createSignedUrl(String path) async {
     try {
-      return await _supabase.storage.from(_bucket).createSignedUrl(path, 3600);
+      return await _api.photoLink(path);
     } catch (error) {
       debugPrint('Signed URL failed: $error');
       _signedUrls.remove(path); // Try again on the next build.
@@ -234,12 +205,7 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
     if (id == null) return;
     final next = memory['is_favorite'] != true;
     try {
-      final updated = await _supabase
-          .from('memories')
-          .update({'is_favorite': next})
-          .eq('id', id)
-          .select('id');
-      if (updated.isEmpty) throw StateError('Memory was not updated.');
+      await _api.setFavorite(id, next);
       if (!mounted) return;
       setState(() {
         final index = _memories.indexWhere((m) => m['id']?.toString() == id);
@@ -294,21 +260,7 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
     if (confirmed != true || !mounted) return;
 
     try {
-      // Delete the row first: a row without a file would show as broken.
-      final deleted = await _supabase
-          .from('memories')
-          .delete()
-          .eq('id', id)
-          .select('id');
-      if (deleted.isEmpty) throw StateError('Memory was not deleted.');
-      final path = _pathOf(memory);
-      if (path.isNotEmpty) {
-        try {
-          await _supabase.storage.from(_bucket).remove([path]);
-        } catch (_) {
-          // The row is gone; a leftover file is cleaned up server-side.
-        }
-      }
+      await _api.delete(id, _pathOf(memory));
       if (!mounted) return;
       setState(() => _memories.removeWhere((m) => m['id']?.toString() == id));
     } catch (error) {
@@ -325,88 +277,117 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
     }
   }
 
-  Future<void> _uploadMemory() async {
-    if (!_hasCouple || _uploading) return;
-
-    XFile? file;
+  Future<void> _addMemory() async {
+    if (_choosing || _uploading || _unsent != null) return;
+    _choosing = true;
     try {
-      file = await _picker.pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 2048,
-        maxHeight: 2048,
-        imageQuality: 85,
+      final photo = await widget.pickPhoto(context, maxSize: 2048, quality: 85);
+      if (photo == null || !mounted) return;
+      final details = await showDialog<_NewMemoryDetails>(
+        context: context,
+        builder: (_) =>
+            _NewMemoryDialog(photo: photo, maxCaption: _maxCaptionLength),
       );
-    } catch (error) {
-      debugPrint('Opening gallery failed: $error');
-      if (mounted) {
-        _showMessage(
-          tr(
-            context,
-            uz: 'Galereyani ochib bo‘lmadi.',
-            en: 'Could not open the gallery.',
-          ),
-        );
-      }
-      return;
+      if (details == null || !mounted) return;
+      await _send(
+        NewMemory(photo: photo, caption: details.caption, date: details.date),
+      );
+    } finally {
+      _choosing = false;
     }
-    if (file == null || !mounted) return;
+  }
 
-    final details = await showDialog<_NewMemoryDetails>(
-      context: context,
-      builder: (_) => const _NewMemoryDialog(maxCaption: _maxCaptionLength),
-    );
-    if (details == null || !mounted) return;
-
-    final target = coupleMediaTarget(
-      coupleId: widget.coupleId,
-      userId: widget.currentUserId,
-      fileName: file.name,
-      now: DateTime.now(),
-    );
-    final path = target.path;
-
-    setState(() => _uploading = true);
-    var uploaded = false;
+  Future<void> _send(NewMemory memory) async {
+    setState(() {
+      _unsent = memory;
+      _unsentReason = null;
+      _uploading = true;
+    });
     try {
-      final bytes = await file.readAsBytes();
-      await _supabase.storage
-          .from(_bucket)
-          .uploadBinary(
-            path,
-            bytes,
-            fileOptions: FileOptions(contentType: target.contentType),
-          );
-      uploaded = true;
-
-      final caption = details.caption.trim();
-      await _supabase.from('memories').insert({
-        'couple_id': widget.coupleId,
-        'user_id': widget.currentUserId,
-        'image_url': path,
-        'caption': caption.isEmpty ? null : caption,
-        'memory_date': details.date.toUtc().toIso8601String(),
-      });
+      await _api.add(memory);
+      if (!mounted) return;
+      setState(() => _unsent = null);
       await _loadMemories(showSpinner: false);
     } catch (error) {
       debugPrint('Uploading memory failed: $error');
-      if (uploaded) {
-        // Do not leave an orphan file if saving the row failed.
-        try {
-          await _supabase.storage.from(_bucket).remove([path]);
-        } catch (_) {}
-      }
-      if (mounted) {
-        _showMessage(
-          tr(
-            context,
-            uz: 'Xotira yuklanmadi. Qayta urinib ko‘ring.',
-            en: 'The memory was not uploaded. Please try again.',
-          ),
-        );
-      }
+      _unsentReason = error;
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
+  }
+
+  void _giveUp(NewMemory memory) {
+    setState(() => _unsent = null);
+    unawaited(_api.giveUp(memory));
+  }
+
+  Widget _unsentCard(BuildContext context) {
+    final memory = _unsent!;
+    final reason = _unsentReason;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: GlassCard(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.memory(
+                    memory.photo.bytes,
+                    width: 52,
+                    height: 52,
+                    cacheWidth: 160,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        const Icon(Icons.image_outlined, size: 40),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr(
+                          context,
+                          uz: 'Rasm hali yuklanmadi',
+                          en: 'The photo isn’t uploaded yet',
+                        ),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      if (reason != null)
+                        Text(
+                          friendlyError(context, reason),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              overflowAlignment: OverflowBarAlignment.end,
+              spacing: 8,
+              children: [
+                TextButton(
+                  onPressed: () => _giveUp(memory),
+                  child: Text(tr(context, uz: 'Bekor qilish', en: 'Cancel')),
+                ),
+                TextButton(
+                  onPressed: () => _send(memory),
+                  child: Text(
+                    tr(context, uz: 'Qayta yuklash', en: 'Upload again'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _openDetails(Map<String, dynamic> memory) {
@@ -448,12 +429,11 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
             onPressed: widget.onBack,
           ),
           actions: [
-            if (_hasCouple)
-              IconButton(
-                tooltip: tr(context, uz: 'Rasm qo‘shish', en: 'Add photo'),
-                icon: const Icon(Icons.add_photo_alternate_outlined),
-                onPressed: _uploading ? null : _uploadMemory,
-              ),
+            IconButton(
+              tooltip: tr(context, uz: 'Rasm qo‘shish', en: 'Add photo'),
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              onPressed: _uploading || _unsent != null ? null : _addMemory,
+            ),
           ],
           bottom: _uploading
               ? const PreferredSize(
@@ -462,22 +442,17 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
                 )
               : null,
         ),
-        body: _buildBody(cols),
+        body: Column(
+          children: [
+            if (_unsent != null && !_uploading) _unsentCard(context),
+            Expanded(child: _buildBody(cols)),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildBody(int cols) {
-    if (!_hasCouple) {
-      return EmptyStateWidget(
-        title: tr(context, uz: 'Avval juftingizni ulang', en: 'Pair first'),
-        subtitle: tr(
-          context,
-          uz: 'Umumiy xotiralar juftlik ulangandan keyin ochiladi.',
-          en: 'Shared memories open after you pair with your partner.',
-        ),
-      );
-    }
     if (_loading) return const Center(child: GlassLoadingIndicator());
     final error = _error;
     if (_memories.isEmpty) {
@@ -525,7 +500,7 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
                           uz: 'Rasm qo‘shish',
                           en: 'Add photo',
                         ),
-                        onAction: _uploadMemory,
+                        onAction: _unsent == null ? _addMemory : null,
                       ),
               ),
             ),
@@ -569,14 +544,14 @@ class _TogetherV3MemoriesState extends State<TogetherV3Memories> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Row(
+                child: Wrap(
+                  spacing: 8,
                   children: [
                     _FilterChip(
                       label: tr(context, uz: 'Hammasi', en: 'All'),
                       selected: _filter == _MemoryFilter.all,
                       onTap: () => setState(() => _filter = _MemoryFilter.all),
                     ),
-                    const SizedBox(width: 8),
                     _FilterChip(
                       label: tr(context, uz: 'Sevimlilar', en: 'Favorites'),
                       selected: _filter == _MemoryFilter.favorites,
@@ -657,8 +632,9 @@ class _NewMemoryDetails {
 /// Asks for a caption and a date. Owns its TextEditingController so it is
 /// disposed correctly when the dialog closes.
 class _NewMemoryDialog extends StatefulWidget {
-  const _NewMemoryDialog({required this.maxCaption});
+  const _NewMemoryDialog({required this.photo, required this.maxCaption});
 
+  final NewPhoto photo;
   final int maxCaption;
 
   @override
@@ -688,10 +664,27 @@ class _NewMemoryDialogState extends State<_NewMemoryDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      // With the keyboard open, a small phone has no room for all of it.
+      scrollable: true,
       title: Text(tr(context, uz: 'Yangi xotira', en: 'New memory')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Image.memory(
+              widget.photo.bytes,
+              height: 160,
+              width: double.infinity,
+              cacheWidth: 800,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const SizedBox(
+                height: 80,
+                child: Center(child: Icon(Icons.image_outlined, size: 40)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           TextField(
             controller: _captionController,
             maxLength: widget.maxCaption,
