@@ -10,6 +10,7 @@ import '../../core/theme/together_colors.dart';
 import '../../core/theme/together_glass.dart';
 import '../../core/theme/together_typography.dart';
 import '../../core/widgets/glass_card.dart';
+import 'privacy_policy_screen.dart';
 import '../notifications/closed_news_card.dart';
 
 class SettingsV3Screen extends StatelessWidget {
@@ -311,6 +312,21 @@ class SettingsV3Screen extends StatelessWidget {
                       'New messages and diary entries show inside the app. '
                       'Nothing arrives while the app is closed.',
                 ),
+        ),
+        _SettingsItem(
+          icon: Icons.privacy_tip_outlined,
+          title: tr(context, uz: 'Maxfiylik siyosati', en: 'Privacy policy'),
+          subtitle: tr(
+            context,
+            uz: 'Qanday ma’lumot yig‘iladi va u qanday himoyalanadi.',
+            en: 'What is collected and how it is kept safe.',
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const PrivacyPolicyScreen(),
+            ),
+          ),
         ),
       ],
     );
