@@ -81,6 +81,10 @@ class FeaturesController extends ChangeNotifier {
   /// Shown and working: switched on, and the server can do it.
   bool isActive(AppFeature feature) => isOn(feature) && isAvailable(feature);
 
+  /// Whether the server advertises a capability that has no on/off switch,
+  /// such as sharing a location without a time limit.
+  bool serverHas(String name) => _server.contains(name);
+
   Future<void> setOn(AppFeature feature, bool value) async {
     if (_switches[feature] == value) return;
     _switches[feature] = value;

@@ -119,6 +119,7 @@ class LocationController extends ChangeNotifier {
 
   void start() {
     _events = _sharing.events.listen(_onEvent);
+    unawaited(_sharing.resumeIfNeeded());
     resume();
   }
 
@@ -170,8 +171,19 @@ class LocationController extends ChangeNotifier {
     _changed();
   }
 
-  Future<bool> share({required String languageCode}) =>
-      _do(() => _sharing.start(languageCode: languageCode));
+  Future<bool> share({
+    required String languageCode,
+    bool untilStopped = false,
+  }) => _do(
+    () => _sharing.start(languageCode: languageCode, untilStopped: untilStopped),
+  );
+
+  /// Which background permissions a no-end sharing still needs.
+  Future<Set<BackgroundNeed>> missingForBackground() =>
+      _sharing.missingForBackground();
+
+  /// Asks Android for one of them.
+  Future<void> allow(BackgroundNeed need) => _sharing.allow(need);
 
   Future<bool> extend() => _do(_sharing.extend);
 

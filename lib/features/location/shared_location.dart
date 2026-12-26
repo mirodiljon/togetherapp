@@ -5,6 +5,10 @@ import 'package:latlong2/latlong.dart' show LatLng;
 /// Two minutes without news: no longer "live".
 const locationStaleAfter = Duration(minutes: 2);
 
+/// A phone that lies still says so and then sends only every five minutes. One
+/// lost message doesn't make its place an old one.
+const restingStaleAfter = Duration(minutes: 11);
+
 /// One row of `shared_locations`. While the phone is still looking for its
 /// position there is no [point].
 @immutable
@@ -14,6 +18,8 @@ class SharedLocation {
     required this.point,
     required this.updatedAt,
     this.expiresAt,
+    this.isUntilStopped = false,
+    this.isResting = false,
   });
 
   final String userId;
@@ -23,7 +29,15 @@ class SharedLocation {
   /// The server hides the row from then on.
   final DateTime? expiresAt;
 
-  bool isStale(DateTime now) => now.difference(updatedAt) > locationStaleAfter;
+  /// Shared without an end. Then [expiresAt] moves on with every new place.
+  final bool isUntilStopped;
+
+  /// The phone lies still.
+  final bool isResting;
+
+  bool isStale(DateTime now) =>
+      now.difference(updatedAt) >
+      (isResting ? restingStaleAfter : locationStaleAfter);
   bool isExpired(DateTime now) => expiresAt != null && !expiresAt!.isAfter(now);
 
   /// Null for anything that isn't a usable position.
@@ -44,6 +58,9 @@ class SharedLocation {
       point: point,
       updatedAt: updatedAt.toLocal(),
       expiresAt: DateTime.tryParse('${row['sharing_expires_at']}')?.toLocal(),
+      // An older server has neither of the two.
+      isUntilStopped: row['until_stopped'] == true,
+      isResting: row['resting'] == true,
     );
   }
 }

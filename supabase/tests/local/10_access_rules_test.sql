@@ -44,10 +44,13 @@ BEGIN
             JOIN pg_namespace n ON n.oid = p.pronamespace
             WHERE n.nspname = 'public'
               AND has_function_privilege('anon', p.oid, 'EXECUTE')
-              -- It needs the phone's own key and tells only counts.
-              AND p.proname <> 'check_notifications'
+              -- They need the phone's own key. The first tells only counts, the
+              -- others move or end this person's own sharing.
+              AND p.proname <> ALL (ARRAY[
+                  'check_notifications', 'share_location_with_key', 'stop_location_sharing_with_key'
+              ])
         ),
-        'a visitor cannot call any function but the one for closed phones'
+        'a visitor cannot call any function but the three for closed phones'
     );
     PERFORM tests.ok(
         NOT EXISTS (

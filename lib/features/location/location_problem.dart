@@ -80,8 +80,8 @@ String locationProblemText(BuildContext context, LocationProblem problem) {
       'The sharing service didn’t start. Please try again.',
     ),
     LocationProblem.stopNotConfirmed => t(
-      'Telefon joylashuv yuborishni to‘xtatdi. Oxirgi nuqta internet ulangach yoki bir soat ichida o‘chadi.',
-      'The phone stopped sending. The last point disappears once you are online and stop again, or within the hour.',
+      'Telefon joylashuv yuborishni to‘xtatdi. Oxirgi nuqta internet ulanib, ilovani ochganingizda o‘chadi, eng kechi bir kunda.',
+      'The phone stopped sending. The last point disappears when you open the app online, or after a day at the latest.',
     ),
   };
 }

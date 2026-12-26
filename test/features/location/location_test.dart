@@ -57,12 +57,29 @@ class FakeSharing implements LocationSharing {
   @override
   Future<bool> isRunning() async => running;
 
+  Set<BackgroundNeed> missing = const {};
+
   @override
-  Future<void> start({required String languageCode}) async {
-    calls.add('start $languageCode');
+  Future<void> start({
+    required String languageCode,
+    bool untilStopped = false,
+  }) async {
+    calls.add('start $languageCode${untilStopped ? ' forever' : ''}');
     if (failure case final failure?) throw failure;
     running = true;
     onStart?.call();
+  }
+
+  @override
+  Future<void> resumeIfNeeded() async {}
+
+  @override
+  Future<Set<BackgroundNeed>> missingForBackground() async => missing;
+
+  @override
+  Future<void> allow(BackgroundNeed need) async {
+    calls.add('allow ${need.name}');
+    missing = missing.difference({need});
   }
 
   @override
@@ -163,7 +180,7 @@ void main() {
               ? here
               : Fix(here.latitude, here.longitude, accuracy: roughAccuracy);
         },
-        send: (fix) async {
+        send: (fix, isResting) async {
           if (offline) throw Exception('offline');
           sent.add(fix);
         },

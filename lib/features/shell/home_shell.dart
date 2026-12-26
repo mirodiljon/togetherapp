@@ -611,6 +611,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         partnerName: partnerName,
         userAvatarUrl: _session.avatarUrl,
         partnerAvatarUrl: _session.partnerAvatarUrl,
+        canShareUntilStopped: widget.features.serverHas(untilStoppedOnServer),
       ),
       HomeTab.diary => NotesScreen(
         key: ValueKey('diary-$coupleId'),

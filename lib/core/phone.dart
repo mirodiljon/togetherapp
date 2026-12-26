@@ -54,6 +54,10 @@ abstract final class Phone {
   static Future<bool> pinWidget() async =>
       await _call<bool>('pinWidget') ?? false;
 
+  /// Android asks for the location "all the time". Since Android 11 that is a
+  /// page of the phone's settings.
+  static Future<void> askAlwaysLocation() => _call('askAlwaysLocation');
+
   static Future<T?> _call<T>(String method, [Object? arguments]) async {
     if (kIsWeb) return null;
     try {

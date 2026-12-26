@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -32,6 +33,7 @@ class LocationScreen extends StatefulWidget {
     this.feed,
     this.sharing,
     this.tiles = const MapTiles(),
+    this.canShareUntilStopped = false,
   });
 
   final SupabaseClient client;
@@ -41,6 +43,9 @@ class LocationScreen extends StatefulWidget {
   final String partnerName;
   final String? userAvatarUrl;
   final String? partnerAvatarUrl;
+
+  /// Whether the server can keep a sharing going with no time limit.
+  final bool canShareUntilStopped;
 
   /// Replaced in tests.
   final LocationFeed? feed;
@@ -61,6 +66,11 @@ class _LocationScreenState extends State<LocationScreen> {
   /// The app keeps this page when another tab is opened.
   bool _isShown = true;
 
+  /// Sharing with no time limit, if the server allows it. Remembered between
+  /// visits. Defaults to on, which is what the person asked for.
+  bool _untilStopped = true;
+  static const _untilStoppedKey = 'location_share_until_stopped';
+
   @override
   void initState() {
     super.initState();
@@ -69,6 +79,7 @@ class _LocationScreenState extends State<LocationScreen> {
       sharing: widget.sharing ?? LocationSharingService(widget.client),
       userId: widget.userId,
     )..start();
+    _loadMode();
     _lifecycle = AppLifecycleListener(
       onShow: () {
         if (_isShown) _controller.resume();
@@ -94,11 +105,46 @@ class _LocationScreenState extends State<LocationScreen> {
     super.dispose();
   }
 
+  Future<void> _loadMode() async {
+    if (!widget.canShareUntilStopped) return;
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getBool(_untilStoppedKey);
+    if (saved != null && mounted) setState(() => _untilStopped = saved);
+  }
+
+  Future<void> _setMode(bool untilStopped) async {
+    setState(() => _untilStopped = untilStopped);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_untilStoppedKey, untilStopped);
+  }
+
   // The panel itself says until when. A message on top of it would cover the
   // button that ends the sharing.
-  Future<void> _share() => _controller.share(
-    languageCode: Localizations.localeOf(context).languageCode,
-  );
+  Future<void> _share() async {
+    final untilStopped = widget.canShareUntilStopped && _untilStopped;
+    final shared = await _controller.share(
+      languageCode: Localizations.localeOf(context).languageCode,
+      untilStopped: untilStopped,
+    );
+    // A no-end sharing only keeps running in the background with these, so
+    // offer them once the sharing itself has started.
+    if (shared && untilStopped && !kIsWeb && mounted) await _offerBackground();
+  }
+
+  Future<void> _offerBackground() async {
+    final missing = await _controller.missingForBackground();
+    if (missing.isEmpty || !mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => _BackgroundNeedsSheet(
+        controller: _controller,
+        missing: missing,
+        partnerName: widget.partnerName,
+      ),
+    );
+  }
 
   Future<void> _stop() async {
     final stopped = await _controller.stop();
@@ -232,6 +278,9 @@ class _LocationScreenState extends State<LocationScreen> {
                               partnerName: widget.partnerName,
                               onShare: _share,
                               onStop: _stop,
+                              canShareUntilStopped: widget.canShareUntilStopped,
+                              untilStopped: _untilStopped,
+                              onMode: _setMode,
                             ),
                           ),
                         ),
@@ -484,12 +533,18 @@ class _SharingPanel extends StatelessWidget {
     required this.partnerName,
     required this.onShare,
     required this.onStop,
+    required this.canShareUntilStopped,
+    required this.untilStopped,
+    required this.onMode,
   });
 
   final LocationController controller;
   final String partnerName;
   final VoidCallback onShare;
   final VoidCallback onStop;
+  final bool canShareUntilStopped;
+  final bool untilStopped;
+  final ValueChanged<bool> onMode;
 
   @override
   Widget build(BuildContext context) {
@@ -533,6 +588,28 @@ class _SharingPanel extends StatelessWidget {
             ],
           ),
         ] else ...[
+          if (canShareUntilStopped) ...[
+            SegmentedButton<bool>(
+              segments: [
+                ButtonSegment(
+                  value: true,
+                  icon: const Icon(Icons.all_inclusive_rounded, size: 18),
+                  label: Text(tr(context, uz: 'Cheksiz', en: 'No limit')),
+                ),
+                ButtonSegment(
+                  value: false,
+                  icon: const Icon(Icons.schedule_rounded, size: 18),
+                  label: Text(tr(context, uz: '1 soat', en: '1 hour')),
+                ),
+              ],
+              selected: {untilStopped},
+              showSelectedIcon: false,
+              onSelectionChanged: busy
+                  ? null
+                  : (choice) => onMode(choice.first),
+            ),
+            const SizedBox(height: 10),
+          ],
           FilledButton.icon(
             onPressed: busy ? null : onShare,
             icon: busy
@@ -548,23 +625,7 @@ class _SharingPanel extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            controller.myPoint != null
-                ? tr(
-                    context,
-                    uz: 'Xaritadagi joyingizni hozir faqat o‘zingiz ko‘ryapsiz.',
-                    en: 'Only you can see your place on the map right now.',
-                  )
-                : kIsWeb
-                ? tr(
-                    context,
-                    uz: '$partnerName sizni 1 soat ko‘radi. Bu sahifa ochiq tursin.',
-                    en: '$partnerName will see you for 1 hour. Keep this page open.',
-                  )
-                : tr(
-                    context,
-                    uz: '$partnerName sizni 1 soat ko‘radi. Istalgan payt to‘xtata olasiz.',
-                    en: '$partnerName will see you for 1 hour. You can stop at any time.',
-                  ),
+            _beforeText(context),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
@@ -573,6 +634,41 @@ class _SharingPanel extends StatelessWidget {
         ],
       ],
     );
+  }
+
+  String _beforeText(BuildContext context) {
+    if (controller.myPoint != null) {
+      return tr(
+        context,
+        uz: 'Xaritadagi joyingizni hozir faqat o‘zingiz ko‘ryapsiz.',
+        en: 'Only you can see your place on the map right now.',
+      );
+    }
+    final forever = canShareUntilStopped && untilStopped;
+    if (forever) {
+      return kIsWeb
+          ? tr(
+              context,
+              uz: '$partnerName sizni siz to‘xtatguncha ko‘radi. Bu sahifa ochiq tursin.',
+              en: '$partnerName sees you until you stop. Keep this page open.',
+            )
+          : tr(
+              context,
+              uz: '$partnerName sizni siz to‘xtatguncha ko‘radi. Ilova yopiq bo‘lsa ham ishlaydi.',
+              en: '$partnerName sees you until you stop, even with the app closed.',
+            );
+    }
+    return kIsWeb
+        ? tr(
+            context,
+            uz: '$partnerName sizni 1 soat ko‘radi. Bu sahifa ochiq tursin.',
+            en: '$partnerName will see you for 1 hour. Keep this page open.',
+          )
+        : tr(
+            context,
+            uz: '$partnerName sizni 1 soat ko‘radi. Istalgan payt to‘xtata olasiz.',
+            en: '$partnerName will see you for 1 hour. You can stop at any time.',
+          );
   }
 
   Widget _notice(BuildContext context, Object notice) {
@@ -709,6 +805,170 @@ class _Problem extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Asks, one at a time, for the permissions a no-end sharing needs to keep
+/// running after the app is closed. Nothing here shares anything on its own;
+/// the sharing is already on, and each button only removes a limit the system
+/// would otherwise put on it.
+class _BackgroundNeedsSheet extends StatefulWidget {
+  const _BackgroundNeedsSheet({
+    required this.controller,
+    required this.missing,
+    required this.partnerName,
+  });
+
+  final LocationController controller;
+  final Set<BackgroundNeed> missing;
+  final String partnerName;
+
+  @override
+  State<_BackgroundNeedsSheet> createState() => _BackgroundNeedsSheetState();
+}
+
+class _BackgroundNeedsSheetState extends State<_BackgroundNeedsSheet> {
+  late Set<BackgroundNeed> _missing = widget.missing;
+  bool _busy = false;
+
+  Future<void> _allow(BackgroundNeed need) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    await widget.controller.allow(need);
+    final left = await widget.controller.missingForBackground();
+    if (!mounted) return;
+    setState(() {
+      _missing = left;
+      _busy = false;
+    });
+    if (left.isEmpty) Navigator.of(context).maybePop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              tr(
+                context,
+                uz: 'Ilova yopiq bo‘lsa ham ishlashi uchun',
+                en: 'To keep it running with the app closed',
+              ),
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              tr(
+                context,
+                uz:
+                    'Bular bo‘lmasa, tizim ilovani to‘xtatib qo‘yishi mumkin, '
+                    'va ${widget.partnerName} sizni ko‘rmay qoladi.',
+                en:
+                    'Without these, the system may stop the app, and '
+                    '${widget.partnerName} would stop seeing you.',
+              ),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (_missing.contains(BackgroundNeed.alwaysLocation))
+              _NeedTile(
+                icon: Icons.location_on_rounded,
+                title: tr(
+                  context,
+                  uz: 'Joylashuvga doim ruxsat',
+                  en: 'Always allow location',
+                ),
+                body: tr(
+                  context,
+                  uz: 'Ilova yopiq paytda ham joyingizni yuboradi.',
+                  en: 'Sends your place even while the app is closed.',
+                ),
+                busy: _busy,
+                onAllow: () => _allow(BackgroundNeed.alwaysLocation),
+              ),
+            if (_missing.contains(BackgroundNeed.battery))
+              _NeedTile(
+                icon: Icons.battery_charging_full_rounded,
+                title: tr(
+                  context,
+                  uz: 'Batareyani cheklamaslik',
+                  en: 'No battery limits',
+                ),
+                body: tr(
+                  context,
+                  uz: 'Tizim ilovani uyquga yubormay turadi.',
+                  en: 'Stops the system from putting the app to sleep.',
+                ),
+                busy: _busy,
+                onAllow: () => _allow(BackgroundNeed.battery),
+              ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
+              child: Text(tr(context, uz: 'Keyinroq', en: 'Later')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NeedTile extends StatelessWidget {
+  const _NeedTile({
+    required this.icon,
+    required this.title,
+    required this.body,
+    required this.busy,
+    required this.onAllow,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final bool busy;
+  final VoidCallback onAllow;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: theme.colorScheme.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.titleSmall),
+                Text(
+                  body,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.tonal(
+            onPressed: busy ? null : onAllow,
+            child: Text(tr(context, uz: 'Ruxsat', en: 'Allow')),
+          ),
+        ],
       ),
     );
   }

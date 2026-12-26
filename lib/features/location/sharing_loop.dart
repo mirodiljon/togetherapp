@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
+import 'shared_location.dart' show restingStaleAfter;
+
 /// A position as the phone found it.
 @immutable
 class Fix {
@@ -29,26 +31,40 @@ class Fix {
 /// Satellites are what costs battery. Once the phone has lain still for a
 /// minute it looks only once a minute and only at Wi-Fi and phone masts, and
 /// goes back to satellites when those say that it has moved.
+///
+/// Sending costs battery too. A server that can be told that the phone lies
+/// still hears from it only every five minutes during that time.
 class SharingLoop {
   SharingLoop({
     required this._find,
     required this._send,
+    this._canRest = false,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
   final Future<Fix> Function(LocationAccuracy accuracy) _find;
-  final Future<void> Function(Fix fix) _send;
+  final Future<void> Function(Fix fix, bool isResting) _send;
+
+  /// Whether the server understands "it lies still".
+  final bool _canRest;
   final DateTime Function() _now;
 
   /// Shorter than the two minutes after which a position counts as old, so one
   /// lost message doesn't end "live".
   static const _keepAlive = Duration(seconds: 55);
+
+  /// The same for a phone that lies still: see [restingStaleAfter].
+  static const _restingKeepAlive = Duration(minutes: 5);
   static const _moved = 15.0;
   static const _looksUntilRest = 3;
 
   Fix? _last;
   DateTime _lastSentAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastLookAt = DateTime.fromMillisecondsSinceEpoch(0);
   int _still = 0;
+
+  /// What the server was told last.
+  bool _toldResting = false;
 
   bool get isResting => _still >= _looksUntilRest;
 
@@ -61,10 +77,15 @@ class SharingLoop {
   /// True when a position reached the server.
   Future<bool> step() async {
     final last = _last;
-    final isDue = _now().difference(_lastSentAt) >= _keepAlive;
+    final silence = _now().difference(_lastSentAt);
+    final isDue = silence >= _keepAlive;
     if (last != null && isResting) {
-      if (!isDue) return false;
+      if (!isDue || _now().difference(_lastLookAt) < _keepAlive) return false;
       if (await _isStillAt(last)) {
+        if (_toldResting && silence < _restingKeepAlive) {
+          _lastLookAt = _now();
+          return false;
+        }
         await _sendNow(last);
         return true;
       }
@@ -96,7 +117,9 @@ class SharingLoop {
   Future<void> _sendNow(Fix fix) async {
     // On a weak connection a request can hang for minutes. A newer position is
     // worth more than waiting for it.
-    await _send(fix).timeout(const Duration(seconds: 15));
+    final rests = _canRest && isResting;
+    await _send(fix, rests).timeout(const Duration(seconds: 15));
+    _toldResting = rests;
     _last = fix;
     _lastSentAt = _now();
   }
