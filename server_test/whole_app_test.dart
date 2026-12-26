@@ -61,7 +61,7 @@ void main() {
 
     // The pair.
     await see.text('Faqat ikkingizning joyingiz');
-    await see.tap('Suhbat', last: true);
+    await see.tab(1);
     await see.tap('Juftni ulash');
     await see.tap('Kod yaratish', last: true);
     final code = await see.code();
@@ -73,7 +73,7 @@ void main() {
     final server = laylo.client;
 
     // Chat, both ways and live.
-    await see.tap('Suhbat', last: true);
+    await see.tab(1);
     final chat = SupabaseChatApi(server, coupleId: couple, userId: laylo.id);
     await see.type(find.byType(TextField), 'Yaxshimisan?');
     await see.press(find.byIcon(Icons.send_rounded));
@@ -86,7 +86,7 @@ void main() {
     await see.text('Zo‘r, o‘zing-chi?');
 
     // The parts that came later.
-    await see.tap('Asosiy');
+    await see.tab(0);
     await see.scrollTo('Kun savoli');
     await see.tap('Kun savoli');
     await see.type(find.byType(TextField), 'Yangi choy');
@@ -117,7 +117,7 @@ void main() {
     await see.back();
 
     // The diary.
-    await see.tap('Kundalik', last: true);
+    await see.tab(3);
     await see.tap('Yozish', last: true);
     await see.type(find.byType(TextField), 'Bugun qor yog‘di.');
     await see.tap('Saqlash');
@@ -129,7 +129,7 @@ void main() {
     await see.text('Bugun qor yog‘di.');
 
     // A new password, then in again with it.
-    await see.tap('Asosiy');
+    await see.tab(0);
     await see.scrollTo('Til, ko‘rinish');
     await see.tap('Til, ko‘rinish');
     await see.scrollTo('Parolni o‘zgartirish');
@@ -260,6 +260,10 @@ class _Eyes {
 
   Future<void> tap(String text, {bool last = false}) =>
       press(find.textContaining(text), what: '"$text"', last: last);
+
+  /// Opens a page with the bar at the bottom.
+  Future<void> tab(int index) =>
+      press(find.byKey(ValueKey('tab-$index')), what: 'tab $index');
 
   Future<void> type(Finder field, String text) async {
     final shown = field.hitTestable();
