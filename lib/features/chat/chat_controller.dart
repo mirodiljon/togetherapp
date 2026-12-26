@@ -19,6 +19,7 @@ class ChatMessage {
     this.mediaPath,
     this.duration = Duration.zero,
     this.isRead = false,
+    this.readAt,
     this.isImportant = false,
     this.state = MessageState.stored,
   });
@@ -37,6 +38,7 @@ class ChatMessage {
         milliseconds: (row['media_duration_ms'] as num?)?.toInt() ?? 0,
       ),
       isRead: row['is_read'] == true,
+      readAt: DateTime.tryParse(row['read_at']?.toString() ?? '')?.toLocal(),
       isImportant: row['is_important'] == true,
     );
   }
@@ -51,6 +53,9 @@ class ChatMessage {
   /// The length of a voice message.
   final Duration duration;
   final bool isRead;
+
+  /// When the partner read it, if the server keeps that.
+  final DateTime? readAt;
   final bool isImportant;
   final MessageState state;
 
@@ -68,6 +73,7 @@ class ChatMessage {
       mediaPath: mediaPath,
       duration: duration,
       isRead: isRead,
+      readAt: readAt,
       isImportant: isImportant ?? this.isImportant,
       state: state ?? this.state,
     );
@@ -169,6 +175,16 @@ class ChatController extends ChangeNotifier implements ChatEvents {
 
   /// What to show, newest first.
   List<ChatMessage> get messages => _messages;
+
+  /// The id of my newest message the partner has read, so the chat can show a
+  /// single "seen" line under it. Null when none of mine is read yet.
+  String? get lastReadMineId {
+    for (final message in _messages) {
+      if (isMine(message) && message.isRead) return message.id;
+    }
+    return null;
+  }
+
   Object? get error => _error;
   bool get isFirstLoad => !_loadedOnce && _error == null;
   bool get isLoading => _loading;

@@ -29,6 +29,7 @@ class FakeChatApi implements ChatApi, ChatConnection {
     int minutesAgo = 0,
     bool star = false,
     bool read = false,
+    DateTime? readAt,
   }) {
     final message = ChatMessage(
       id: 'row-${_next++}',
@@ -36,7 +37,8 @@ class FakeChatApi implements ChatApi, ChatConnection {
       createdAt: noon.subtract(Duration(minutes: minutesAgo)),
       text: text,
       isImportant: star,
-      isRead: read,
+      isRead: read || readAt != null,
+      readAt: readAt,
     );
     rows.add(message);
     return message;

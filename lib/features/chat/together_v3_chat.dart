@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
@@ -555,6 +556,8 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
                     player: _player,
                     onPlay: () => unawaited(_play(message)),
                   ),
+                  if (message.id == _chat.lastReadMineId)
+                    _SeenLine(at: message.readAt),
                 ],
               ),
             );
@@ -589,6 +592,40 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
           ),
         );
       },
+    );
+  }
+}
+
+/// A quiet "Seen 14:05" line shown once, under my newest message the partner
+/// has read. It replaces the small tick as the clear sign a message landed.
+class _SeenLine extends StatelessWidget {
+  const _SeenLine({required this.at});
+
+  final DateTime? at;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final time = at == null ? '' : ' ${DateFormat.Hm().format(at!)}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 2, right: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          Icon(
+            Icons.done_all_rounded,
+            size: 13,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            tr(context, uz: 'O‘qildi$time', en: 'Seen$time'),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

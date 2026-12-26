@@ -180,6 +180,46 @@ void main() {
       expect(message.isVoice, isTrue);
       expect(message.duration, const Duration(milliseconds: 7300));
     });
+
+    test('reads when the partner saw it from the row', () {
+      final message = ChatMessage.fromRow({
+        'id': 'a',
+        'sender_id': 'me',
+        'created_at': '2026-12-25T12:00:00Z',
+        'content': 'hi',
+        'is_read': true,
+        'read_at': '2026-12-25T12:05:00Z',
+      });
+      expect(message.isRead, isTrue);
+      expect(message.readAt, isNotNull);
+    });
+  });
+
+  test('the seen line marks only my newest read message', () async {
+    api.store(
+      'old of mine',
+      from: 'me',
+      minutesAgo: 30,
+      readAt: FakeChatApi.noon,
+    );
+    final newer = api.store(
+      'newer of mine',
+      from: 'me',
+      minutesAgo: 10,
+      readAt: FakeChatApi.noon,
+    );
+    api.store('hi back', from: 'partner', minutesAgo: 5, read: true);
+    chat.start();
+    await settle();
+    expect(chat.lastReadMineId, newer.id);
+  });
+
+  test('no seen line until the partner has read something of mine', () async {
+    api.store('unseen', from: 'me', minutesAgo: 10);
+    api.store('their read one', from: 'partner', minutesAgo: 5, read: true);
+    chat.start();
+    await settle();
+    expect(chat.lastReadMineId, isNull);
   });
 
   test('delivered means the partner had the app open afterwards', () async {
