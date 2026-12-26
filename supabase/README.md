@@ -40,12 +40,28 @@ live updates. Check those with two test accounts.
 
 ## Applying to the live project
 
-The live project was built by hand and has no migration history. Record the
-baseline as done once, without running it, and then apply the newer files:
+The live project was built by hand. On December 26, 2026 the nine files from
+`20261225190000` to `20261226100600` were applied to it, in order. Every row that
+was there before is unchanged, and the tables, rules and functions equal those of
+a database built from the files here.
+
+Its history names those nine files by the time they ran, not by the number in
+their file name, and it does not name the baseline yet. So correct the history once
+before the first `db push`. This changes no table and no row:
 
 ```bash
 supabase link --project-ref <project-ref>
-supabase migration repair --status applied 20261105180000
+supabase migration repair --status reverted \
+  20261226033207 20261226033220 20261226033221 20261226033314 20261226033519 \
+  20261226033521 20261226033522 20261226033523 20261226033535
+supabase migration repair --status applied \
+  20261105180000 20261225190000 20261225200000 20261226100000 20261226100100 \
+  20261226100200 20261226100300 20261226100400 20261226100500 20261226100600
+```
+
+After that, for every newer file:
+
+```bash
 supabase db push --dry-run
 supabase db push
 ```
@@ -55,8 +71,8 @@ command.
 
 ## What the live project does not have
 
-Compared on December 25, 2026. The live project equals
-`migrations_archive/20261105160000_together_backend_baseline.sql` plus the one-hour
+Compared on December 25, 2026, before the nine files above ran. The live project
+then equalled `migrations_archive/20261105160000_together_backend_baseline.sql` plus the one-hour
 limit on location sharing. None of the later archived files ran there:
 
 | Archived file | What it added | Where it is now |
@@ -67,8 +83,8 @@ limit on location sharing. None of the later archived files ran there:
 | `20261110210000` | `get_my_pairing_info` without extra rights | left out: the function already returns only the caller's own pair |
 | `20261111000000`, `20261223000000` | a column for notification settings | left out until push notifications exist, because nothing reads it |
 
-The app works with the live project as it is. Parts that need a newer file stay
-hidden until the server has it: the app asks `get_server_features()` when it starts.
+Parts of the app that need a newer file stay hidden on a server that lacks it: the
+app asks `get_server_features()` when it starts.
 
 ## Ending a pair
 
