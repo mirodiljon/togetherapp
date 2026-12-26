@@ -25,6 +25,7 @@ class SettingsV3Screen extends StatelessWidget {
     required this.onPairing,
     required this.onDisconnect,
     required this.onPassword,
+    required this.onAppLock,
     required this.onSignOut,
   });
 
@@ -37,6 +38,7 @@ class SettingsV3Screen extends StatelessWidget {
   final VoidCallback onPairing;
   final VoidCallback onDisconnect;
   final VoidCallback onPassword;
+  final VoidCallback onAppLock;
   final VoidCallback onSignOut;
 
   @override
@@ -312,6 +314,17 @@ class SettingsV3Screen extends StatelessWidget {
                       'New messages and diary entries show inside the app. '
                       'Nothing arrives while the app is closed.',
                 ),
+        ),
+        _SettingsItem(
+          icon: Icons.lock_person_outlined,
+          title: tr(context, uz: 'Ilova qulfi', en: 'App lock'),
+          subtitle: tr(
+            context,
+            uz: 'Together’ni PIN yoki barmoq izi bilan oching.',
+            en: 'Open Together with a PIN or fingerprint.',
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: onAppLock,
         ),
         _SettingsItem(
           icon: Icons.privacy_tip_outlined,

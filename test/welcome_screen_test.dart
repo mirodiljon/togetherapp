@@ -5,7 +5,9 @@ import 'package:together/welcome_screen.dart';
 
 void main() {
   group('WelcomeScreen', () {
-    testWidgets('renders without MediaQuery crash in initState', (WidgetTester tester) async {
+    testWidgets('renders without MediaQuery crash in initState', (
+      WidgetTester tester,
+    ) async {
       // This test specifically verifies that WelcomeScreen.initState() does not
       // call MediaQuery.of(context), which previously caused:
       // "dependOnInheritedWidgetOfExactType<MediaQuery>() was called before
@@ -19,10 +21,7 @@ void main() {
             GlobalWidgetsLocalizations.delegate,
           ],
           supportedLocales: const [Locale('uz'), Locale('en')],
-          home: WelcomeScreen(
-            onCreateAccount: () {},
-            onLogIn: () {},
-          ),
+          home: WelcomeScreen(onCreateAccount: () {}, onLogIn: () {}),
         ),
       );
 
@@ -35,7 +34,9 @@ void main() {
       expect(find.text('Kirish'), findsOneWidget);
     });
 
-    testWidgets('shows create account and login buttons', (WidgetTester tester) async {
+    testWidgets('shows create account and login buttons', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('uz'),
@@ -45,10 +46,7 @@ void main() {
             GlobalWidgetsLocalizations.delegate,
           ],
           supportedLocales: const [Locale('uz'), Locale('en')],
-          home: WelcomeScreen(
-            onCreateAccount: () {},
-            onLogIn: () {},
-          ),
+          home: WelcomeScreen(onCreateAccount: () {}, onLogIn: () {}),
         ),
       );
 

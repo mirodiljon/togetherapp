@@ -23,7 +23,8 @@ class AnimatedCounter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextStyle effectiveStyle =
-        style ?? TogetherTypography.titleLarge.copyWith(color: TogetherColors.primary);
+        style ??
+        TogetherTypography.titleLarge.copyWith(color: TogetherColors.primary);
     final Duration effectiveDuration = duration ?? TogetherMotion.medium;
 
     return TweenAnimationBuilder<int>(

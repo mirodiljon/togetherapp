@@ -81,10 +81,7 @@ class CoupleAvatarWidget extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: TogetherColors.primaryGradient,
-        border: Border.all(
-          color: TogetherColors.primary,
-          width: 2,
-        ),
+        border: Border.all(color: TogetherColors.primary, width: 2),
         boxShadow: TogetherGlass.shadowMedium,
       ),
       child: PersonAvatar(
@@ -101,10 +98,7 @@ class CoupleAvatarWidget extends StatelessWidget {
       decoration: BoxDecoration(
         color: TogetherColors.accent,
         shape: BoxShape.circle,
-        border: Border.all(
-          color: TogetherColors.lightSurface,
-          width: 2,
-        ),
+        border: Border.all(color: TogetherColors.lightSurface, width: 2),
         boxShadow: TogetherGlass.shadowSubtle,
       ),
       child: Icon(
@@ -122,10 +116,7 @@ class CoupleAvatarWidget extends StatelessWidget {
       decoration: BoxDecoration(
         color: TogetherColors.online,
         shape: BoxShape.circle,
-        border: Border.all(
-          color: TogetherColors.lightSurface,
-          width: 2,
-        ),
+        border: Border.all(color: TogetherColors.lightSurface, width: 2),
       ),
     );
   }

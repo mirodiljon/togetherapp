@@ -81,9 +81,11 @@ class NotificationsScreen extends StatelessWidget {
             subtitle: error == null
                 ? tr(
                     context,
-                    uz: 'Juftingiz xabar yozsa yoki kundalikka biror narsa '
+                    uz:
+                        'Juftingiz xabar yozsa yoki kundalikka biror narsa '
                         'qo‘shsa, shu yerda ko‘rasiz.',
-                    en: 'When your partner writes to you or adds to the diary, '
+                    en:
+                        'When your partner writes to you or adds to the diary, '
                         'you’ll see it here.',
                   )
                 : friendlyError(context, error),
@@ -97,8 +99,8 @@ class NotificationsScreen extends StatelessWidget {
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) => _NotificationTile(
         group: groups[index],
-        partnerName: partnerName ??
-            tr(context, uz: 'Juftingiz', en: 'Your partner'),
+        partnerName:
+            partnerName ?? tr(context, uz: 'Juftingiz', en: 'Your partner'),
         onTap: () => onOpen(groups[index].kind),
       ),
     );
@@ -139,11 +141,7 @@ class _NotificationTile extends StatelessWidget {
                 uz: 'Kundalikda ${group.count} ta yangi yozuv',
                 en: '${group.count} new diary entries',
               )
-            : tr(
-                context,
-                uz: 'Kundalikda yangi yozuv',
-                en: 'New diary entry',
-              ),
+            : tr(context, uz: 'Kundalikda yangi yozuv', en: 'New diary entry'),
       ),
       AppNotificationKind.question => (
         Icons.question_answer_rounded,
@@ -224,9 +222,11 @@ String formatWhen(BuildContext context, DateTime time, {DateTime? now}) {
   final today = DateUtils.dateOnly(now ?? DateTime.now());
   final day = DateUtils.dateOnly(time);
   final clock = DateFormat('HH:mm').format(time);
-  final daysAgo = DateTime.utc(today.year, today.month, today.day)
-      .difference(DateTime.utc(day.year, day.month, day.day))
-      .inDays;
+  final daysAgo = DateTime.utc(
+    today.year,
+    today.month,
+    today.day,
+  ).difference(DateTime.utc(day.year, day.month, day.day)).inDays;
   if (daysAgo <= 0) return clock;
   if (daysAgo == 1) {
     return tr(context, uz: 'kecha $clock', en: 'yesterday $clock');

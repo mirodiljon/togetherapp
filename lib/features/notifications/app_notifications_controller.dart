@@ -44,12 +44,7 @@ class AppNotification {
 
   AppNotification get read => isRead
       ? this
-      : AppNotification(
-          id: id,
-          kind: kind,
-          createdAt: createdAt,
-          isRead: true,
-        );
+      : AppNotification(id: id, kind: kind, createdAt: createdAt, isRead: true);
 }
 
 /// Several notifications of one kind from one day, shown as one line.

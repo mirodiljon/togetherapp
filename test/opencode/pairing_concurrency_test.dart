@@ -41,12 +41,11 @@ void main() {
         processingRequestId = null;
         return true;
       }
-      return Future.wait([
-        attemptApprove('req-1'),
-        attemptApprove('req-2'),
-      ]).then((results) {
-        expect(results.where((r) => r).length, 1);
-      });
+
+      return Future.wait([attemptApprove('req-1'), attemptApprove('req-2')])
+          .then((results) {
+            expect(results.where((r) => r).length, 1);
+          });
     });
 
     test('pending request list dedupes identical ids', () {
@@ -72,6 +71,7 @@ void main() {
         generatingInvite = true;
         return true;
       }
+
       expect(tryStart(), isTrue);
       expect(tryStart(), isFalse);
       generatingInvite = false;
@@ -85,6 +85,7 @@ void main() {
         submittingCode = true;
         return true;
       }
+
       expect(tryStart(), isTrue);
       expect(tryStart(), isFalse);
     });
@@ -106,7 +107,10 @@ void main() {
       DateTime? expires;
       expires ??= DateTime.now().add(const Duration(minutes: 10));
       expect(expires, isNotNull);
-      expect(expires.difference(DateTime.now()).inMinutes, inInclusiveRange(9, 10));
+      expect(
+        expires.difference(DateTime.now()).inMinutes,
+        inInclusiveRange(9, 10),
+      );
     });
   });
 
@@ -119,7 +123,9 @@ void main() {
       res = null;
       final rawList2 = res is List ? List.of(res) : [res];
       expect(rawList2, hasLength(1));
-      res = [{'id': 'ok'}];
+      res = [
+        {'id': 'ok'},
+      ];
       final rawList3 = List.of(res);
       expect(rawList3, hasLength(1));
       expect(rawList3.first, {'id': 'ok'});
@@ -172,7 +178,10 @@ void main() {
   group('disconnect_concurrency', () {
     test('disconnect approval flags mutually exclusive interpretation', () {
       const bothApproved = (requestedByMe: true, requestedByPartner: true);
-      expect(bothApproved.requestedByMe && bothApproved.requestedByPartner, isTrue);
+      expect(
+        bothApproved.requestedByMe && bothApproved.requestedByPartner,
+        isTrue,
+      );
       const onlyMe = (requestedByMe: true, requestedByPartner: false);
       expect(onlyMe.requestedByMe && !onlyMe.requestedByPartner, isTrue);
     });
@@ -184,6 +193,7 @@ void main() {
         await Future<void>.delayed(Duration.zero);
         if (mounted == true) updated = true;
       }
+
       return complete().then((_) => expect(updated, isFalse));
     });
   });

@@ -51,7 +51,9 @@ class EmptyStateWidget extends StatelessWidget {
           Text(
             title,
             style: TogetherTypography.headlineSmall.copyWith(
-              color: isDark ? TogetherColors.darkText : TogetherColors.lightText,
+              color: isDark
+                  ? TogetherColors.darkText
+                  : TogetherColors.lightText,
               fontWeight: FontWeight.w700,
             ),
             textAlign: TextAlign.center,
@@ -82,9 +84,13 @@ class EmptyStateWidget extends StatelessWidget {
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: onAction,
-                    borderRadius: BorderRadius.circular(TogetherGlass.radiusMedium),
+                    borderRadius: BorderRadius.circular(
+                      TogetherGlass.radiusMedium,
+                    ),
                     splashColor: TogetherColors.accent.withValues(alpha: 0.12),
-                    highlightColor: TogetherColors.accent.withValues(alpha: 0.08),
+                    highlightColor: TogetherColors.accent.withValues(
+                      alpha: 0.08,
+                    ),
                     child: Center(
                       child: DefaultTextStyle.merge(
                         style: TogetherTypography.labelLarge.copyWith(
@@ -136,9 +142,11 @@ class UnpairedEmptyState extends StatelessWidget {
         title: tr(context, uz: 'Juftlik uzilgan', en: 'The pair has ended'),
         subtitle: tr(
           context,
-          uz: 'Suhbat, xotiralar va kundalik yopilgan. Yangi juftlik uchun '
+          uz:
+              'Suhbat, xotiralar va kundalik yopilgan. Yangi juftlik uchun '
               'avval eskisini yoping.',
-          en: 'The chat, memories and diary are closed. To start a new pair, '
+          en:
+              'The chat, memories and diary are closed. To start a new pair, '
               'close the old one first.',
         ),
         icon: const Icon(
@@ -146,7 +154,11 @@ class UnpairedEmptyState extends StatelessWidget {
           size: 40,
           color: TogetherColors.primary,
         ),
-        actionLabel: tr(context, uz: 'Eskisini yopish', en: 'Close the old one'),
+        actionLabel: tr(
+          context,
+          uz: 'Eskisini yopish',
+          en: 'Close the old one',
+        ),
         onAction: onPair,
       );
     }
@@ -154,9 +166,11 @@ class UnpairedEmptyState extends StatelessWidget {
       title: tr(context, uz: 'Juftingizni ulang', en: 'Connect your partner'),
       subtitle: tr(
         context,
-        uz: 'Suhbat, xotiralar, kundalik va xarita ikkovingiz ulanganingizdan '
+        uz:
+            'Suhbat, xotiralar, kundalik va xarita ikkovingiz ulanganingizdan '
             'keyin ochiladi.',
-        en: 'The chat, memories, diary and map open once you two are '
+        en:
+            'The chat, memories, diary and map open once you two are '
             'connected.',
       ),
       icon: const _PairingIcon(),
@@ -177,11 +191,19 @@ class _PairingIcon extends StatelessWidget {
       children: [
         const Positioned(
           left: 14,
-          child: Icon(Icons.person_outline, size: 34, color: TogetherColors.primary),
+          child: Icon(
+            Icons.person_outline,
+            size: 34,
+            color: TogetherColors.primary,
+          ),
         ),
         const Positioned(
           right: 14,
-          child: Icon(Icons.person_outline, size: 34, color: TogetherColors.primary),
+          child: Icon(
+            Icons.person_outline,
+            size: 34,
+            color: TogetherColors.primary,
+          ),
         ),
         const Icon(Icons.favorite, size: 28, color: TogetherColors.accent),
       ],

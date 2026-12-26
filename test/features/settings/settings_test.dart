@@ -34,6 +34,7 @@ void main() {
       onPairing: () => taps.add('pair'),
       onDisconnect: () => taps.add('end'),
       onPassword: () => taps.add('password'),
+      onAppLock: () => taps.add('lock'),
       onSignOut: () => taps.add('sign out'),
     ),
   );

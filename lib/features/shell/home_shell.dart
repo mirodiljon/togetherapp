@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_errors.dart';
+import '../../core/app_lock.dart';
 import '../../core/features.dart';
 import '../../core/glass/glass_quality.dart';
 import '../../core/glass/glass_tab_bar.dart';
@@ -34,6 +35,7 @@ import '../pairing/pairing_screen.dart';
 import '../presence/presence_controller.dart';
 import '../profile/together_v3_edit_profile.dart';
 import '../profile/together_v3_profile.dart';
+import '../lock/app_lock_settings.dart';
 import '../settings/together_v3_settings.dart';
 import '../thinking/heart_moment.dart';
 import '../thinking/heart_watcher.dart';
@@ -52,12 +54,14 @@ class HomeShell extends StatefulWidget {
     required this.themeController,
     required this.localeController,
     required this.features,
+    required this.appLock,
   });
 
   final SupabaseClient client;
   final ThemeController themeController;
   final LocaleController localeController;
   final FeaturesController features;
+  final AppLock appLock;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -507,6 +511,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         onPairing: _openPairing,
         onDisconnect: _disconnect,
         onPassword: _openPassword,
+        onAppLock: () =>
+            _push((_) => AppLockSettingsScreen(lock: widget.appLock)),
         onSignOut: _signOut,
       ),
     );

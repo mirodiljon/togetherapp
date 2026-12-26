@@ -80,8 +80,22 @@ void main() {
 
     test('Valid emojis from supported list', () {
       final supportedEmojis = [
-        '😊', '🥰', '❤️', '😍', '😴', '😂', '🥺', '😎',
-        '🤔', '😭', '🔥', '🌸', '✨', '💗', '🫶', '🌙',
+        '😊',
+        '🥰',
+        '❤️',
+        '😍',
+        '😴',
+        '😂',
+        '🥺',
+        '😎',
+        '🤔',
+        '😭',
+        '🔥',
+        '🌸',
+        '✨',
+        '💗',
+        '🫶',
+        '🌙',
       ];
       expect(supportedEmojis.length, 16);
       expect(supportedEmojis, contains('😊'));

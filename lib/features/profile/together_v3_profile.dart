@@ -209,9 +209,11 @@ class ProfileV3Screen extends StatelessWidget {
             Text(
               tr(
                 context,
-                uz: '$togetherDays kun birga, '
+                uz:
+                    '$togetherDays kun birga, '
                     '${DateFormat('dd.MM.yyyy').format(since)} dan beri',
-                en: '$togetherDays days together, since '
+                en:
+                    '$togetherDays days together, since '
                     '${DateFormat('dd.MM.yyyy').format(since)}',
               ),
               style: theme.textTheme.bodyMedium?.copyWith(
@@ -269,9 +271,8 @@ class _SectionTitle extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
       ],

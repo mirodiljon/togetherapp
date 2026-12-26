@@ -129,7 +129,11 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                         expanded: true,
                         onPressed: widget.onCreateAccount,
                         child: Text(
-                          tr(context, uz: 'Hisob yaratish', en: 'Create account'),
+                          tr(
+                            context,
+                            uz: 'Hisob yaratish',
+                            en: 'Create account',
+                          ),
                         ),
                       ),
                       const SizedBox(height: 10),

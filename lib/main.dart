@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/app_errors.dart';
+import 'core/app_lock.dart';
 import 'core/features.dart';
 import 'core/locale_controller.dart';
 import 'core/supabase_config.dart';
@@ -14,6 +15,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/home_widget/home_widget.dart';
+import 'features/lock/lock_gate.dart';
 import 'features/location/location_sharing_service.dart';
 import 'features/notifications/closed_app_news.dart';
 import 'features/shell/home_shell.dart';
@@ -33,11 +35,13 @@ Future<void> main() async {
   final themeController = ThemeController();
   final localeController = LocaleController();
   final features = FeaturesController();
+  final appLock = AppLock();
   await Future.wait([
     Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey),
     themeController.initialize(),
     localeController.initialize(),
     features.initialize(),
+    appLock.initialize(),
   ]);
   LocationSharingService.initialize(
     languageCode:
@@ -54,6 +58,7 @@ Future<void> main() async {
       themeController: themeController,
       localeController: localeController,
       features: features,
+      appLock: appLock,
     ),
   );
 }
@@ -64,11 +69,13 @@ class TogetherApp extends StatelessWidget {
     required this.themeController,
     required this.localeController,
     required this.features,
+    required this.appLock,
   });
 
   final ThemeController themeController;
   final LocaleController localeController;
   final FeaturesController features;
+  final AppLock appLock;
 
   @override
   Widget build(BuildContext context) {
@@ -84,11 +91,15 @@ class TogetherApp extends StatelessWidget {
         supportedLocales: LocaleController.supported,
         localeListResolutionCallback: LocaleController.resolve,
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        builder: (context, child) => _SystemBars(child: child!),
+        builder: (context, child) => LockGate(
+          lock: appLock,
+          child: _SystemBars(child: child!),
+        ),
         home: AuthGate(
           themeController: themeController,
           localeController: localeController,
           features: features,
+          appLock: appLock,
         ),
       ),
     );
@@ -131,11 +142,13 @@ class AuthGate extends StatefulWidget {
     required this.themeController,
     required this.localeController,
     required this.features,
+    required this.appLock,
   });
 
   final ThemeController themeController;
   final LocaleController localeController;
   final FeaturesController features;
+  final AppLock appLock;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -223,6 +236,7 @@ class _AuthGateState extends State<AuthGate> {
       themeController: widget.themeController,
       localeController: widget.localeController,
       features: widget.features,
+      appLock: widget.appLock,
     );
   }
 }

@@ -7,7 +7,10 @@ void main() {
       expect(authErrorMessage(''), isNotEmpty);
       expect(authErrorMessage('Invalid login credentials'), isNotEmpty);
       expect(authErrorMessage('Email not confirmed'), isNotEmpty);
-      expect(authErrorMessage('Password should be at least 6 characters'), isNotEmpty);
+      expect(
+        authErrorMessage('Password should be at least 6 characters'),
+        isNotEmpty,
+      );
     });
 
     test('authErrorMessage handles empty and weird strings', () {
@@ -36,7 +39,9 @@ void main() {
     });
 
     test('Profile path handles valid avatar_path', () {
-      final profile = <String, dynamic>{'avatar_path': 'abc/def/avatar_123.jpg'};
+      final profile = <String, dynamic>{
+        'avatar_path': 'abc/def/avatar_123.jpg',
+      };
       final path = profile['avatar_path'];
       expect(path != null && path.toString().isNotEmpty, isTrue);
     });

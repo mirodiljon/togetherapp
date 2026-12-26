@@ -195,7 +195,11 @@ class DiaryController extends ChangeNotifier {
 }
 
 class SupabaseDiaryApi implements DiaryApi {
-  SupabaseDiaryApi(this._client, {required this.coupleId, required this.userId});
+  SupabaseDiaryApi(
+    this._client, {
+    required this.coupleId,
+    required this.userId,
+  });
 
   static const _table = 'shared_diary_entries';
   static const _columns = 'id,author_id,title,body,entry_date,created_at';
@@ -230,11 +234,7 @@ class SupabaseDiaryApi implements DiaryApi {
   Future<DiaryEntry> add(DiaryDraft draft) async {
     final row = await _client
         .from(_table)
-        .insert({
-          'couple_id': coupleId,
-          'author_id': userId,
-          ..._values(draft),
-        })
+        .insert({'couple_id': coupleId, 'author_id': userId, ..._values(draft)})
         .select(_columns)
         .single();
     return DiaryEntry.fromRow(row);
