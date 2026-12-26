@@ -41,12 +41,12 @@ live updates. Check those with two test accounts.
 
 ## Applying to the live project
 
-The live project was built by hand. On December 26, 2026 the nine files from
-`20261225190000` to `20261226100600` were applied to it, in order. Every row that
+The live project was built by hand. On December 26, 2026 the ten files from
+`20261225190000` to `20261226110000` were applied to it, in order. Every row that
 was there before is unchanged, and the tables, rules and functions equal those of
 a database built from the files here.
 
-Its history names those nine files by the time they ran, not by the number in
+Its history names those ten files by the time they ran, not by the number in
 their file name, and it does not name the baseline yet. So correct the history once
 before the first `db push`. This changes no table and no row:
 
@@ -54,10 +54,12 @@ before the first `db push`. This changes no table and no row:
 supabase link --project-ref <project-ref>
 supabase migration repair --status reverted \
   20261226033207 20261226033220 20261226033221 20261226033314 20261226033519 \
-  20261226033521 20261226033522 20261226033523 20261226033535
+  20261226033521 20261226033522 20261226033523 20261226033535 \
+  20261226062402
 supabase migration repair --status applied \
   20261105180000 20261225190000 20261225200000 20261226100000 20261226100100 \
-  20261226100200 20261226100300 20261226100400 20261226100500 20261226100600
+  20261226100200 20261226100300 20261226100400 20261226100500 20261226100600 \
+  20261226110000
 ```
 
 After that, for every newer file:
@@ -72,7 +74,7 @@ command.
 
 ## What the live project does not have
 
-Compared on December 25, 2026, before the nine files above ran. The live project
+Compared on December 25, 2026, before the ten files above ran. The live project
 then equalled `migrations_archive/20261105160000_together_backend_baseline.sql` plus the one-hour
 limit on location sharing. None of the later archived files ran there:
 
