@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'together_colors.dart';
 
 abstract final class TogetherTheme {
-  static ThemeData get light => _buildTheme(Brightness.light);
+  static ThemeData light({Color? seed}) =>
+      _buildTheme(Brightness.light, seed ?? TogetherColors.primary);
 
-  static ThemeData get dark => _buildTheme(Brightness.dark);
+  static ThemeData dark({Color? seed}) =>
+      _buildTheme(Brightness.dark, seed ?? TogetherColors.primary);
 
   // Material spaces letters for Roboto; Inter is already spaced for text.
   static const _tight = TextStyle(letterSpacing: 0);
@@ -20,7 +22,7 @@ abstract final class TogetherTheme {
     labelSmall: _tight,
   );
 
-  static ThemeData _buildTheme(Brightness brightness) {
+  static ThemeData _buildTheme(Brightness brightness, Color seed) {
     final isDark = brightness == Brightness.dark;
     final background = isDark
         ? TogetherColors.darkBackground
@@ -35,7 +37,7 @@ abstract final class TogetherTheme {
         ? TogetherColors.darkBorder
         : TogetherColors.lightBorder;
     final scheme = ColorScheme.fromSeed(
-      seedColor: TogetherColors.primary,
+      seedColor: seed,
       brightness: brightness,
       surface: surface,
     );

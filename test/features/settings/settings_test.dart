@@ -186,11 +186,15 @@ void main() {
   ) async {
     useSmallPhone(tester);
     await tester.pumpWidget(screen());
-    await tester.scrollUntilVisible(
-      find.text('Serverda hali yoqilmagan.').first,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    // The caption shows under every server-gated part, so it is not unique;
+    // scroll by hand until at least one is on screen.
+    final scrollable = find.byType(Scrollable).first;
+    final caption = find.text('Serverda hali yoqilmagan.');
+    for (var i = 0; i < 40 && caption.evaluate().isEmpty; i++) {
+      await tester.drag(scrollable, const Offset(0, -120));
+      await tester.pump();
+    }
+    expect(caption, findsWidgets);
     expect(tester.widget<Switch>(find.byType(Switch).first).onChanged, isNull);
   });
 

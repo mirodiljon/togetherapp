@@ -77,8 +77,8 @@ class TogetherApp extends StatelessWidget {
       builder: (context, _) => MaterialApp(
         title: 'Together',
         debugShowCheckedModeBanner: false,
-        theme: TogetherTheme.light,
-        darkTheme: TogetherTheme.dark,
+        theme: TogetherTheme.light(seed: themeController.seedColor),
+        darkTheme: TogetherTheme.dark(seed: themeController.seedColor),
         themeMode: themeController.materialThemeMode,
         locale: localeController.locale,
         supportedLocales: LocaleController.supported,

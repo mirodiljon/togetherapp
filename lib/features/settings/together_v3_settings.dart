@@ -60,6 +60,7 @@ class SettingsV3Screen extends StatelessWidget {
                 children: [
                   ..._language(context),
                   ..._appearance(context),
+                  ..._colors(context),
                   ..._features(context),
                   ..._privacy(context),
                   ..._account(context),
@@ -162,6 +163,17 @@ class SettingsV3Screen extends StatelessWidget {
       ],
     );
   }
+
+  List<Widget> _colors(BuildContext context) => _section(
+    tr(context, uz: 'Rang', en: 'Colour'),
+    Icons.color_lens_outlined,
+    [
+      _AccentRow(
+        selected: themeController.accent,
+        onPick: themeController.setAccent,
+      ),
+    ],
+  );
 
   List<Widget> _features(BuildContext context) {
     return [
@@ -717,6 +729,92 @@ class _ChoiceItem extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A row of colour swatches. Tapping one changes the app's accent at once.
+class _AccentRow extends StatelessWidget {
+  const _AccentRow({required this.selected, required this.onPick});
+
+  final AccentOption selected;
+  final ValueChanged<AccentOption> onPick;
+
+  String _label(BuildContext context, AccentOption accent) => switch (accent) {
+    AccentOption.lavanda => tr(context, uz: 'Lavanda', en: 'Lavender'),
+    AccentOption.atirgul => tr(context, uz: 'Atirgul', en: 'Rose'),
+    AccentOption.dengiz => tr(context, uz: 'Dengiz', en: 'Ocean'),
+    AccentOption.ormon => tr(context, uz: 'O‘rmon', en: 'Forest'),
+    AccentOption.quyosh => tr(context, uz: 'Quyosh', en: 'Sun'),
+    AccentOption.marjon => tr(context, uz: 'Marjon', en: 'Coral'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+      child: Wrap(
+        spacing: 18,
+        runSpacing: 14,
+        children: [
+          for (final accent in AccentOption.values)
+            Semantics(
+              label: _label(context, accent),
+              selected: accent == selected,
+              button: true,
+              child: Tooltip(
+                message: _label(context, accent),
+                child: InkWell(
+                  onTap: () => onPick(accent),
+                  customBorder: const CircleBorder(),
+                  child: _Swatch(
+                    color: accent.seed,
+                    chosen: accent == selected,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Swatch extends StatelessWidget {
+  const _Swatch({required this.color, required this.chosen});
+
+  final Color color;
+  final bool chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final onColor =
+        ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+        ? Colors.white
+        : Colors.black87;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: chosen ? color : Colors.transparent,
+          width: 2,
+        ),
+        boxShadow: [
+          if (chosen)
+            BoxShadow(
+              color: color.withValues(alpha: 0.5),
+              blurRadius: 10,
+              spreadRadius: 1,
+            ),
+        ],
+      ),
+      child: chosen
+          ? Icon(Icons.check_rounded, size: 22, color: onColor)
+          : null,
     );
   }
 }

@@ -12,7 +12,7 @@ Widget testApp(Widget child, {String language = 'uz', bool dark = false}) {
     locale: Locale(language),
     supportedLocales: const [Locale('uz'), Locale('en')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: dark ? TogetherTheme.dark : TogetherTheme.light,
+    theme: dark ? TogetherTheme.dark() : TogetherTheme.light(),
     home: child,
   );
 }
