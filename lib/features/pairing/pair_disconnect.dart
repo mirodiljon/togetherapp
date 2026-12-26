@@ -99,8 +99,10 @@ class _DisconnectDialog extends StatelessWidget {
       context,
       uz:
           'Uzilgach, suhbat, xotiralar va kundalik ikkovingiz uchun ham '
-          'yopiladi.',
-      en: 'Once it ends, the chat, memories and diary close for both of you.',
+          'yopiladi. Kerakli rasm va yozuvlarni oldin saqlab oling.',
+      en:
+          'Once it ends, the chat, memories and diary close for both of you. '
+          'Save the photos and notes you want to keep first.',
     );
 
     if (requestedByPartner) {

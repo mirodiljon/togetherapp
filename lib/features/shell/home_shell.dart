@@ -24,6 +24,7 @@ import '../notifications/app_notifications_controller.dart';
 import '../notifications/closed_app_news.dart';
 import '../notifications/closed_news_card.dart';
 import '../notifications/notifications_screen.dart';
+import '../pairing/ended_pair.dart';
 import '../pairing/pair_disconnect.dart';
 import '../pairing/pairing_api.dart';
 import '../pairing/pairing_screen.dart';
@@ -305,6 +306,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Future<void> _openPairing() async {
+    final ended = _session.endedPair;
+    if (ended != null) {
+      final left = await askToLeaveEndedPair(
+        context,
+        ended,
+        onLeave: _session.leaveEndedPair,
+      );
+      if (!left || !mounted) return;
+    }
     final paired = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => PairingScreen(api: SupabasePairingApi(widget.client)),
@@ -455,6 +465,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         onEditProfile: _openEditProfile,
         onSettings: _openSettings,
         onPair: _openPairing,
+        pairEnded: _session.endedPair != null,
         onDisconnect: _disconnect,
         onSignOut: _signOut,
       ),
@@ -480,6 +491,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         localeController: widget.localeController,
         features: widget.features,
         isPaired: _session.isPaired,
+        pairEnded: _session.endedPair != null,
         onLocation: () {
           _goHome();
           _select(HomeTab.location);
@@ -497,7 +509,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final userId = _session.userId ?? '';
 
     if (tab != HomeTab.home && tab != HomeTab.diary && coupleId == null) {
-      return _NeedsPair(onPair: _openPairing);
+      return _NeedsPair(
+        onPair: _openPairing,
+        pairEnded: _session.endedPair != null,
+      );
     }
     return switch (tab) {
       HomeTab.home => TogetherV3Home(
@@ -509,6 +524,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             _session.partnerProfile?['emoji_status']?.toString() ?? '',
         partnerAvatarUrl: _session.partnerAvatarUrl,
         isPaired: _session.isPaired,
+        pairEnded: _session.endedPair != null,
         partnerOnline: _presence.partnerOnline,
         togetherDays: _session.togetherDays,
         pairedSince: _session.pairedSince,
@@ -589,6 +605,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           _notifications.setVisibleKind(_visibleKind);
         },
         onPair: _openPairing,
+        pairEnded: _session.endedPair != null,
       ),
       HomeTab.memories => TogetherV3Memories(
         key: ValueKey('memories-$coupleId'),
@@ -725,25 +742,28 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 }
 
 class _NeedsPair extends StatelessWidget {
-  const _NeedsPair({required this.onPair});
+  const _NeedsPair({required this.onPair, required this.pairEnded});
 
   final VoidCallback onPair;
+  final bool pairEnded;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(24),
-      child: EmptyStateWidget(
-        icon: const Icon(Icons.favorite_border_rounded, size: 44),
-        title: tr(context, uz: 'Avval ulaning', en: 'Connect first'),
-        subtitle: tr(
-          context,
-          uz: 'Bu bo‘lim juftingiz bilan ulanganingizdan keyin ochiladi.',
-          en: 'This part opens once you are connected with your partner.',
-        ),
-        actionLabel: tr(context, uz: 'Juftni ulash', en: 'Connect'),
-        onAction: onPair,
-      ),
+      child: pairEnded
+          ? UnpairedEmptyState(onPair: onPair, pairEnded: true)
+          : EmptyStateWidget(
+              icon: const Icon(Icons.favorite_border_rounded, size: 44),
+              title: tr(context, uz: 'Avval ulaning', en: 'Connect first'),
+              subtitle: tr(
+                context,
+                uz: 'Bu bo‘lim juftingiz bilan ulanganingizdan keyin ochiladi.',
+                en: 'This part opens once you are connected with your partner.',
+              ),
+              actionLabel: tr(context, uz: 'Juftni ulash', en: 'Connect'),
+              onAction: onPair,
+            ),
     );
   }
 }

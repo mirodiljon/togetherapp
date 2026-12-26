@@ -42,6 +42,9 @@ class FakeServer {
   /// Called before an answer; what it returns is sent instead.
   ({int status, Map<String, dynamic> body})? Function(Call call)? refuse;
 
+  /// Stands in for a function of the database. Null: the usual empty answer.
+  ({int status, Object? body})? Function(Call call)? answer;
+
   /// The work is done, but the connection drops before the answer.
   bool Function(Call call)? loseAnswer;
 
@@ -109,7 +112,10 @@ class FakeServer {
         ..write(jsonEncode(refused.body));
       return response.close();
     }
-    final (status, body) = call.path.startsWith('/storage/v1/')
+    final own = answer?.call(call);
+    final (status, body) = own != null
+        ? (own.status, own.body)
+        : call.path.startsWith('/storage/v1/')
         ? _storage(call)
         : _rest(call, request.headers.value('accept') ?? '');
     if (loseAnswer?.call(call) ?? false) {

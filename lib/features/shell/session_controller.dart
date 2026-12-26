@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/photo_picker.dart';
+import '../pairing/ended_pair.dart' as ending;
+import '../pairing/ended_pair.dart' show EndedPair;
 
 /// The pair as the server knows it.
 @immutable
@@ -26,6 +28,10 @@ abstract interface class SessionApi {
   String? get email;
   Future<Map<String, dynamic>> loadMyProfile();
   Future<PairInfo?> loadPair();
+
+  /// The ended pair this person has not left yet.
+  Future<EndedPair?> loadEndedPair();
+  Future<void> leaveEndedPair();
   Future<String> signAvatar(String path);
   Future<void> saveProfile(Map<String, dynamic> changes);
 
@@ -73,6 +79,7 @@ class SessionController extends ChangeNotifier {
 
   Map<String, dynamic>? _profile;
   PairInfo? _pair;
+  EndedPair? _endedPair;
   String? _avatarUrl;
   ({NewPhoto photo, String path})? _sentPhoto;
   String? _partnerAvatarUrl;
@@ -91,6 +98,9 @@ class SessionController extends ChangeNotifier {
   String? get avatarUrl => _avatarUrl;
   String? get partnerAvatarUrl => _partnerAvatarUrl;
   bool get isPaired => _pair != null;
+
+  /// Set while an ended pair still keeps this person from a new one.
+  EndedPair? get endedPair => _endedPair;
 
   /// Only set while there is nothing to show. A failed refresh keeps the old
   /// content on screen.
@@ -121,6 +131,7 @@ class SessionController extends ChangeNotifier {
         _api.loadMyProfile(),
         _api.loadPair(),
       ).wait;
+      final ended = pair == null ? await _loadEndedPair() : null;
       final (mine, theirs) = await (
         _photo(profile['avatar_path']),
         _photo(pair?.partnerProfile['avatar_path']),
@@ -128,6 +139,7 @@ class SessionController extends ChangeNotifier {
       if (_disposed || request != _request) return true;
       _profile = profile;
       _pair = pair;
+      _endedPair = ended;
       _avatarUrl = mine;
       _partnerAvatarUrl = theirs;
       _error = null;
@@ -175,6 +187,24 @@ class SessionController extends ChangeNotifier {
       await _api.removeOldAvatars({path, ?before});
     } catch (error) {
       if (kDebugMode) debugPrint('Old avatars: $error');
+    }
+  }
+
+  /// Throws when it did not work, and can then be tried again.
+  Future<void> leaveEndedPair() async {
+    await _api.leaveEndedPair();
+    // Done is done, even when the refresh below finds no connection.
+    _endedPair = null;
+    await refresh();
+  }
+
+  /// Only the way to a new pair needs it, so it must not stop the app.
+  Future<EndedPair?> _loadEndedPair() async {
+    try {
+      return await _api.loadEndedPair();
+    } catch (error) {
+      if (kDebugMode) debugPrint('Ended pair: $error');
+      return _endedPair;
     }
   }
 
@@ -277,6 +307,12 @@ class SupabaseSessionApi implements SessionApi {
       pairedSince: since,
     );
   }
+
+  @override
+  Future<EndedPair?> loadEndedPair() => ending.loadEndedPair(_client);
+
+  @override
+  Future<void> leaveEndedPair() => ending.leaveEndedPair(_client);
 
   @override
   Future<String> signAvatar(String path) =>

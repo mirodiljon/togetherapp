@@ -14,7 +14,8 @@
 | `migrations/20261226100400_closed_app_notifications.sql` | One new table with the phones that want news while the app is closed. A phone asks with its own secret key and gets back only a count per kind, never a name or a text. |
 | `migrations/20261226100500_voice_messages.sql` | One new column with a voice message's length, and sound files allowed in the chat's private folder. |
 | `migrations/20261226100600_wish_list.sql` | One new table with the wish list. Both people of a pair can add, tick and delete. |
-| `functions/couple-storage-cleanup/` | Deletes a pair's files and then the pair, after both people agreed to end it. Not switched on yet, see below. |
+| `migrations/20261226110000_leave_ended_pair.sql` | After both agreed to end a pair: each person deletes their own files, leaves, and can pair again. Four functions and two rules for files. Changes no table and no row. |
+| `functions/couple-storage-cleanup/` | The older way to clear an ended pair. Not switched on and not needed, see below. |
 | `migrations_archive/` | Older files, kept for reading only. Never run them. |
 | `tests/local/` | Tests on a throw-away database. |
 
@@ -89,11 +90,22 @@ app asks `get_server_features()` when it starts.
 ## Ending a pair
 
 When both people end the pair, it gets the status `disconnecting` and everything they
-shared closes at once. The last step belongs to `functions/couple-storage-cleanup`:
-it deletes the files and then the pair for good. Until it is switched on, neither
+shared closes at once. Then each person closes the old pair on their own phone, with a
+separate tap and a clear warning. `20261226110000_leave_ended_pair.sql` does this part:
+
+- The app deletes the files this person sent, and only those, and then calls
+  `leave_ended_pair()`. From then on this person can pair again.
+- What the two wrote stays closed to both until the second person leaves too. Then the
+  database deletes the pair and everything in it for good.
+- Neither person can delete the other's files or open them again, and an active pair
+  cannot be left this way.
+
+On a server without this file the app shows the usual pairing screen, and neither
 person can pair again.
 
-To switch it on (it has not been run yet, so try it with two test accounts first):
+`functions/couple-storage-cleanup` is the older way and is not needed for this. Once it
+is switched on, it deletes everything right after both agreed, without the separate
+tap. Switch it on only if that is what you want:
 
 1. `supabase secrets set TOGETHER_WEBHOOK_SECRET=<a long random text>`
 2. `supabase functions deploy couple-storage-cleanup`

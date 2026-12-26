@@ -22,6 +22,7 @@ class TogetherV3Home extends StatelessWidget {
     required this.partnerEmoji,
     required this.partnerAvatarUrl,
     required this.isPaired,
+    this.pairEnded = false,
     required this.partnerOnline,
     required this.togetherDays,
     required this.pairedSince,
@@ -48,6 +49,7 @@ class TogetherV3Home extends StatelessWidget {
   final String partnerEmoji;
   final String? partnerAvatarUrl;
   final bool isPaired;
+  final bool pairEnded;
   final bool partnerOnline;
   final int togetherDays;
   final DateTime? pairedSince;
@@ -100,7 +102,10 @@ class TogetherV3Home extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(side, 0, side, 24),
               sliver: SliverFillRemaining(
                 hasScrollBody: false,
-                child: UnpairedEmptyState(onPair: onPairing),
+                child: UnpairedEmptyState(
+                  onPair: onPairing,
+                  pairEnded: pairEnded,
+                ),
               ),
             )
           else ...[

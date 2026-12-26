@@ -19,6 +19,7 @@ class SettingsV3Screen extends StatelessWidget {
     required this.localeController,
     required this.features,
     required this.isPaired,
+    this.pairEnded = false,
     required this.onLocation,
     required this.onPairing,
     required this.onDisconnect,
@@ -29,6 +30,7 @@ class SettingsV3Screen extends StatelessWidget {
   final LocaleController localeController;
   final FeaturesController features;
   final bool isPaired;
+  final bool pairEnded;
   final VoidCallback onLocation;
   final VoidCallback onPairing;
   final VoidCallback onDisconnect;
@@ -314,6 +316,22 @@ class SettingsV3Screen extends StatelessWidget {
             ),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: onDisconnect,
+          )
+        else if (pairEnded)
+          _SettingsItem(
+            icon: Icons.heart_broken_outlined,
+            title: tr(
+              context,
+              uz: 'Eski juftlikni yopish',
+              en: 'Close the old pair',
+            ),
+            subtitle: tr(
+              context,
+              uz: 'Yangi juftlik shundan keyin ochiladi.',
+              en: 'You can start a new pair after that.',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: onPairing,
           )
         else
           _SettingsItem(

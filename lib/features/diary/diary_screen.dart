@@ -27,6 +27,7 @@ class NotesScreen extends StatefulWidget {
     required this.tabRequest,
     required this.onTabChanged,
     required this.onPair,
+    this.pairEnded = false,
     this.diaryApi,
   });
 
@@ -42,6 +43,7 @@ class NotesScreen extends StatefulWidget {
   final int tabRequest;
   final ValueChanged<DiaryTab> onTabChanged;
   final VoidCallback onPair;
+  final bool pairEnded;
 
   /// Replaced in tests.
   final DiaryApi? diaryApi;
@@ -268,7 +270,12 @@ class _NotesScreenState extends State<NotesScreen> {
   Widget _shared() {
     final diary = _diary;
     if (diary == null) {
-      return _Scrollable(child: UnpairedEmptyState(onPair: widget.onPair));
+      return _Scrollable(
+        child: UnpairedEmptyState(
+          onPair: widget.onPair,
+          pairEnded: widget.pairEnded,
+        ),
+      );
     }
     return ListenableBuilder(
       listenable: diary,

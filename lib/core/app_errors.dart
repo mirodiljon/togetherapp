@@ -60,6 +60,12 @@ String friendlyErrorFor(String languageCode, Object error) {
       'You are still in a pair. If it is being ended, try again later.',
     );
   }
+  if (message.contains('ended pair are still stored')) {
+    return t(
+      'Ba’zi fayllar o‘chmay qoldi. Qayta urinib ko‘ring.',
+      'Some files could not be deleted. Please try again.',
+    );
+  }
   if (message.contains('already have a pending')) {
     return t(
       'Yuborgan so‘rovingiz hali javob kutmoqda.',

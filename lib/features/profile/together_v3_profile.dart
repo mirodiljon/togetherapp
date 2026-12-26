@@ -27,6 +27,7 @@ class ProfileV3Screen extends StatelessWidget {
     required this.onEditProfile,
     required this.onSettings,
     required this.onPair,
+    this.pairEnded = false,
     required this.onDisconnect,
     required this.onSignOut,
   });
@@ -43,6 +44,7 @@ class ProfileV3Screen extends StatelessWidget {
   final VoidCallback onEditProfile;
   final VoidCallback onSettings;
   final VoidCallback onPair;
+  final bool pairEnded;
   final VoidCallback onDisconnect;
   final VoidCallback onSignOut;
 
@@ -77,7 +79,7 @@ class ProfileV3Screen extends StatelessWidget {
                   _header(context),
                   const SizedBox(height: 16),
                   if (partner == null)
-                    UnpairedEmptyState(onPair: onPair)
+                    UnpairedEmptyState(onPair: onPair, pairEnded: pairEnded)
                   else
                     _partnerCard(context, partner),
                   const SizedBox(height: 16),

@@ -121,12 +121,35 @@ class UnpairedEmptyState extends StatelessWidget {
   const UnpairedEmptyState({
     super.key,
     required this.onPair,
+    this.pairEnded = false,
   });
 
   final VoidCallback onPair;
 
+  /// An ended pair has to be left before a new one.
+  final bool pairEnded;
+
   @override
   Widget build(BuildContext context) {
+    if (pairEnded) {
+      return EmptyStateWidget(
+        title: tr(context, uz: 'Juftlik uzilgan', en: 'The pair has ended'),
+        subtitle: tr(
+          context,
+          uz: 'Suhbat, xotiralar va kundalik yopilgan. Yangi juftlik uchun '
+              'avval eskisini yoping.',
+          en: 'The chat, memories and diary are closed. To start a new pair, '
+              'close the old one first.',
+        ),
+        icon: const Icon(
+          Icons.heart_broken_outlined,
+          size: 40,
+          color: TogetherColors.primary,
+        ),
+        actionLabel: tr(context, uz: 'Eskisini yopish', en: 'Close the old one'),
+        onAction: onPair,
+      );
+    }
     return EmptyStateWidget(
       title: tr(context, uz: 'Juftingizni ulang', en: 'Connect your partner'),
       subtitle: tr(

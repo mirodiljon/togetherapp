@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:together/core/photo_picker.dart';
+import 'package:together/features/pairing/ended_pair.dart';
 import 'package:together/features/shell/session_controller.dart';
 
 class FakeSessionApi implements SessionApi {
@@ -30,6 +31,11 @@ class FakeSessionApi implements SessionApi {
 
   @override
   Future<PairInfo?> loadPair() async => pair;
+
+  @override
+  Future<EndedPair?> loadEndedPair() async => null;
+  @override
+  Future<void> leaveEndedPair() async {}
 
   @override
   Future<String> signAvatar(String path) async {

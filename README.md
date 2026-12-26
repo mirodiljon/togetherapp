@@ -113,9 +113,10 @@ bo‘limi `SharedPreferences` ichida qoladi; u umumiy kundalik bilan
 sinxronlanmaydi.
 
 Juftlikni uzish uchun ikkala foydalanuvchining alohida tasdig‘i kerak.
-Storage fayllarini ham tozalash uchun `couple-storage-cleanup` Edge Function
-va Database Webhook deploy/sozlanishi shart; aks holda xususiy fayllar
-saqlanib qoladi va ikkala odam ham qayta juftlana olmaydi. Tartibi
+Shundan keyin har kim eski juftlikni o‘z telefonida alohida yopadi: ilova uning
+o‘zi yuborgan fayllarini o‘chiradi va u yana juftlasha oladi. Suhbat, xotiralar
+va kundalik ikkinchi odam ham yopganda butunlay o‘chadi. Buning uchun serverda
+`20261226110000_leave_ended_pair.sql` bo‘lishi kerak. Tartibi
 [supabase/README.md](supabase/README.md) faylida.
 
 Xarita OpenStreetMap’dan olinadi: kalit, billing hisobi va to‘lov kerak emas.
