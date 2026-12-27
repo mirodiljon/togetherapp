@@ -249,6 +249,7 @@ class SettingsV3Screen extends StatelessWidget {
     AppFeature.thinkingOfYou,
     AppFeature.wishList,
     AppFeature.voiceMessages,
+    AppFeature.arrivalNotice,
     AppFeature.closedNotifications,
     AppFeature.homeWidget,
     AppFeature.glassBar,
@@ -621,6 +622,19 @@ class _FeatureItem extends StatelessWidget {
         en:
             'The microphone button in the chat. Voice messages you receive '
             'still play when this is off.',
+      ),
+    ),
+    AppFeature.arrivalNotice => (
+      Icons.pin_drop_outlined,
+      tr(context, uz: 'Yetib keldi', en: 'Arrival notice'),
+      tr(
+        context,
+        uz:
+            'O‘zingiz belgilagan joyga (uy, ish) juftingiz yetganda bildiradi. '
+            'Joylar faqat shu telefonda qoladi, ilova ochiq paytda ishlaydi.',
+        en:
+            'Tells you when your partner reaches a place you set (home, work). '
+            'The places stay on this phone and it works while the app is open.',
       ),
     ),
     AppFeature.closedNotifications => (

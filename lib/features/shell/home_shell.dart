@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_errors.dart';
 import '../../core/app_lock.dart';
+import '../../core/app_messenger.dart';
 import '../../core/features.dart';
 import '../../core/glass/glass_quality.dart';
 import '../../core/glass/glass_tab_bar.dart';
@@ -14,8 +15,14 @@ import '../../core/phone.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/empty_state_widget.dart';
 import '../auth/auth_screen.dart';
+import '../arrival/arrival_place.dart';
+import '../arrival/arrival_places.dart';
+import '../arrival/arrival_places_screen.dart';
+import '../arrival/arrival_watch.dart';
+import '../location/location_controller.dart';
 import '../location/location_screen.dart';
 import '../location/location_sharing_service.dart';
+import '../location/shared_location.dart';
 import '../daily_question/daily_question_screen.dart';
 import '../dates/dates_screen.dart';
 import '../diary/diary_screen.dart';
@@ -55,6 +62,7 @@ class HomeShell extends StatefulWidget {
     required this.localeController,
     required this.features,
     required this.appLock,
+    required this.arrivalPlaces,
   });
 
   final SupabaseClient client;
@@ -62,6 +70,7 @@ class HomeShell extends StatefulWidget {
   final LocaleController localeController;
   final FeaturesController features;
   final AppLock appLock;
+  final ArrivalPlaces arrivalPlaces;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -94,6 +103,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     SupabaseHomeWidgetApi(widget.client),
   );
   final GlassController _glass = GlassController();
+
+  /// Watches my partner against my arrival places while the app is open.
+  final ArrivalWatch _arrivalWatch = ArrivalWatch();
+  Timer? _arrivalTimer;
   bool _isResumed = true;
 
   /// The notification the person tapped, until the pair is loaded.
@@ -123,6 +136,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final userId = _session.userId;
     if (userId != null) _notifications.start(userId);
     _presence.resume();
+    _startArrivalWatch();
     unawaited(_takeTapped());
   }
 
@@ -137,6 +151,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _arrivalTimer?.cancel();
     _session.removeListener(_onSession);
     widget.features.removeListener(_onFeatures);
     _extras.dispose();
@@ -156,6 +171,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _extras.update(coupleId: _session.coupleId, userId: _session.userId);
     _hearts.check();
     _updatePhone();
+    _startArrivalWatch();
     _openTapped();
   }
 
@@ -247,6 +263,75 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         if (!widget.features.isActive(feature)) kind,
     });
     _updatePhone();
+    _startArrivalWatch();
+  }
+
+  /// Starts (or restarts) the arrival watch when the feature is on and the app
+  /// is in front; otherwise stops it. It polls my partner's latest position,
+  /// so it needs no second realtime channel and stops when the app sleeps.
+  void _startArrivalWatch() {
+    _arrivalTimer?.cancel();
+    _arrivalTimer = null;
+    if (!_isResumed || !widget.features.isActive(AppFeature.arrivalNotice)) {
+      _arrivalWatch.reset();
+      return;
+    }
+    unawaited(_pollArrival());
+    _arrivalTimer = Timer.periodic(
+      const Duration(seconds: 45),
+      (_) => unawaited(_pollArrival()),
+    );
+  }
+
+  Future<void> _pollArrival() async {
+    if (!mounted || !widget.features.isActive(AppFeature.arrivalNotice)) return;
+    final coupleId = _session.coupleId;
+    final me = _session.userId;
+    if (coupleId == null || me == null || widget.arrivalPlaces.isEmpty) return;
+    List<SharedLocation> rows;
+    try {
+      rows = await SupabaseLocationFeed(widget.client, coupleId).load();
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    final now = DateTime.now();
+    SharedLocation? partner;
+    for (final row in rows) {
+      if (row.userId == me || row.point == null || row.isExpired(now)) continue;
+      if (partner == null || row.updatedAt.isAfter(partner.updatedAt)) {
+        partner = row;
+      }
+    }
+    final point = partner?.point;
+    if (point == null) {
+      _arrivalWatch.reset();
+      return;
+    }
+    for (final place in _arrivalWatch.observe(
+      point,
+      widget.arrivalPlaces.places,
+    )) {
+      _announceArrival(place);
+    }
+  }
+
+  void _announceArrival(ArrivalPlace place) {
+    if (!mounted) return;
+    final name = _partnerName(context);
+    appMessenger.currentState
+      ?..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              context,
+              uz: '$name yetib keldi: ${place.name}',
+              en: '$name has arrived: ${place.name}',
+            ),
+          ),
+        ),
+      );
   }
 
   @override
@@ -256,6 +341,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         _isResumed = true;
         _hearts.check();
         _presence.resume();
+        _startArrivalWatch();
         _notifications.setVisibleKind(_visibleKind);
         unawaited(_notifications.reload());
         unawaited(_session.refresh());
@@ -266,6 +352,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       case AppLifecycleState.detached:
         _isResumed = false;
         _presence.pause();
+        _arrivalTimer?.cancel();
+        _arrivalTimer = null;
+        _arrivalWatch.reset();
         // What arrives while the app is closed has not been seen.
         _notifications.setVisibleKind(null);
         // The home screen is what the person sees next.
@@ -618,6 +707,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         userAvatarUrl: _session.avatarUrl,
         partnerAvatarUrl: _session.partnerAvatarUrl,
         canShareUntilStopped: widget.features.serverHas(untilStoppedOnServer),
+        onArrivalPlaces: widget.features.isActive(AppFeature.arrivalNotice)
+            ? () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      ArrivalPlacesScreen(places: widget.arrivalPlaces),
+                ),
+              )
+            : null,
       ),
       HomeTab.diary => NotesScreen(
         key: ValueKey('diary-$coupleId'),

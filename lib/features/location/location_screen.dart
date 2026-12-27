@@ -34,6 +34,7 @@ class LocationScreen extends StatefulWidget {
     this.sharing,
     this.tiles = const MapTiles(),
     this.canShareUntilStopped = false,
+    this.onArrivalPlaces,
   });
 
   final SupabaseClient client;
@@ -46,6 +47,10 @@ class LocationScreen extends StatefulWidget {
 
   /// Whether the server can keep a sharing going with no time limit.
   final bool canShareUntilStopped;
+
+  /// Opens the list of places where an arrival is announced. Null hides the
+  /// button, for a phone where the feature is off or a browser.
+  final VoidCallback? onArrivalPlaces;
 
   /// Replaced in tests.
   final LocationFeed? feed;
@@ -273,14 +278,38 @@ class _LocationScreenState extends State<LocationScreen> {
                         child: _OverMap(
                           child: SingleChildScrollView(
                             padding: const EdgeInsets.all(14),
-                            child: _SharingPanel(
-                              controller: _controller,
-                              partnerName: widget.partnerName,
-                              onShare: _share,
-                              onStop: _stop,
-                              canShareUntilStopped: widget.canShareUntilStopped,
-                              untilStopped: _untilStopped,
-                              onMode: _setMode,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _SharingPanel(
+                                  controller: _controller,
+                                  partnerName: widget.partnerName,
+                                  onShare: _share,
+                                  onStop: _stop,
+                                  canShareUntilStopped:
+                                      widget.canShareUntilStopped,
+                                  untilStopped: _untilStopped,
+                                  onMode: _setMode,
+                                ),
+                                if (widget.onArrivalPlaces != null)
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: TextButton.icon(
+                                      onPressed: widget.onArrivalPlaces,
+                                      icon: const Icon(
+                                        Icons.pin_drop_outlined,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        tr(
+                                          context,
+                                          uz: 'Yetib kelish joylari',
+                                          en: 'Arrival places',
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ),

@@ -8,7 +8,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/app_errors.dart';
 import 'core/app_lock.dart';
+import 'core/app_messenger.dart';
 import 'core/features.dart';
+import 'features/arrival/arrival_places.dart';
 import 'core/locale_controller.dart';
 import 'core/supabase_config.dart';
 import 'core/theme/app_theme.dart';
@@ -36,12 +38,14 @@ Future<void> main() async {
   final localeController = LocaleController();
   final features = FeaturesController();
   final appLock = AppLock();
+  final arrivalPlaces = ArrivalPlaces();
   await Future.wait([
     Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey),
     themeController.initialize(),
     localeController.initialize(),
     features.initialize(),
     appLock.initialize(),
+    arrivalPlaces.initialize(),
   ]);
   LocationSharingService.initialize(
     languageCode:
@@ -59,6 +63,7 @@ Future<void> main() async {
       localeController: localeController,
       features: features,
       appLock: appLock,
+      arrivalPlaces: arrivalPlaces,
     ),
   );
 }
@@ -70,12 +75,14 @@ class TogetherApp extends StatelessWidget {
     required this.localeController,
     required this.features,
     required this.appLock,
+    required this.arrivalPlaces,
   });
 
   final ThemeController themeController;
   final LocaleController localeController;
   final FeaturesController features;
   final AppLock appLock;
+  final ArrivalPlaces arrivalPlaces;
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +90,7 @@ class TogetherApp extends StatelessWidget {
       listenable: Listenable.merge([themeController, localeController]),
       builder: (context, _) => MaterialApp(
         title: 'Together',
+        scaffoldMessengerKey: appMessenger,
         debugShowCheckedModeBanner: false,
         theme: TogetherTheme.light(seed: themeController.seedColor),
         darkTheme: TogetherTheme.dark(seed: themeController.seedColor),
@@ -100,6 +108,7 @@ class TogetherApp extends StatelessWidget {
           localeController: localeController,
           features: features,
           appLock: appLock,
+          arrivalPlaces: arrivalPlaces,
         ),
       ),
     );
@@ -143,12 +152,14 @@ class AuthGate extends StatefulWidget {
     required this.localeController,
     required this.features,
     required this.appLock,
+    required this.arrivalPlaces,
   });
 
   final ThemeController themeController;
   final LocaleController localeController;
   final FeaturesController features;
   final AppLock appLock;
+  final ArrivalPlaces arrivalPlaces;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -237,6 +248,7 @@ class _AuthGateState extends State<AuthGate> {
       localeController: widget.localeController,
       features: widget.features,
       appLock: widget.appLock,
+      arrivalPlaces: widget.arrivalPlaces,
     );
   }
 }

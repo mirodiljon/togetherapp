@@ -23,6 +23,10 @@ enum AppFeature {
   voiceMessages('voice_messages'),
   wishList('wish_list'),
 
+  /// Tells me when my partner reaches a place I set. The watch runs on this
+  /// phone while the app is open, so it needs no server part.
+  arrivalNotice(null, needsPhone: true),
+
   /// The bar at the bottom looks like glass. Without it the bar is plain.
   glassBar(null, needsPhone: true);
 
