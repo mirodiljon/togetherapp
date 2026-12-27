@@ -41,7 +41,7 @@ class StoriesStrip extends StatefulWidget {
 }
 
 class _StoriesStripState extends State<StoriesStrip> {
-  final Map<String, String> _links = {};
+  final Map<String, Future<String?>> _links = {};
   List<Map<String, dynamic>> _stories = [];
   void Function()? _stopListening;
   Timer? _reloadDebounce;
@@ -90,15 +90,16 @@ class _StoriesStripState extends State<StoriesStrip> {
   List<Map<String, dynamic>> get _theirs =>
       _stories.where((s) => s['user_id'] != widget.currentUserId).toList();
 
-  Future<String?> _link(String path) async {
-    final cached = _links[path];
-    if (cached != null) return cached;
+  // Memoise the future itself, so a rebuild reuses it instead of re-signing
+  // the URL and flickering.
+  Future<String?> _link(String path) => _links[path] ??= _fetchLink(path);
+
+  Future<String?> _fetchLink(String path) async {
     try {
-      final url = await widget.api.photoLink(path);
-      _links[path] = url;
-      return url;
+      return await widget.api.photoLink(path);
     } catch (error) {
       debugPrint('Story photo link failed: $error');
+      _links.remove(path); // let a later build try again
       return null;
     }
   }
@@ -314,7 +315,7 @@ class _StoryBubble extends StatelessWidget {
           if (url == null) {
             return Container(color: scheme.surfaceContainerHighest);
           }
-          return Image.network(url, fit: BoxFit.cover,
+          return Image.network(url, fit: BoxFit.cover, cacheWidth: 220,
               errorBuilder: (_, _, _) =>
                   Container(color: scheme.surfaceContainerHighest));
         },
@@ -538,7 +539,7 @@ class _StoryPage extends StatelessWidget {
                 );
               }
               return Center(
-                child: Image.network(url, fit: BoxFit.contain,
+                child: Image.network(url, fit: BoxFit.contain, cacheWidth: 1080,
                     errorBuilder: (_, _, _) => const Icon(Icons.broken_image,
                         color: Colors.white38, size: 48)),
               );
@@ -718,7 +719,7 @@ class _PhotoSlot extends StatelessWidget {
                   : Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.memory(bytes, fit: BoxFit.cover),
+                        Image.memory(bytes, fit: BoxFit.cover, cacheWidth: 800),
                         Positioned(
                           top: 6,
                           right: 6,
