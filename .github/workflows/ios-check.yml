@@ -1,0 +1,35 @@
+# Compiles the iOS app (unsigned) on a real macOS runner, to confirm the
+# iPhone build works before it is opened in Xcode. Runs only when the newest
+# commit message contains [ios-check], or when started by hand.
+name: iOS build check
+
+on:
+  push:
+    branches: [claude/android-mvp]
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: 3.47.9
+  FLUTTER_MACOS_ARM64_SHA256: 6545b85938745dc5070e9faf2adf70233c1811009d87fe6d27bfcda5a04b7698
+
+jobs:
+  ios-build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios-check]')
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Flutter
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/flutter.zip" \
+            "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_arm64_${FLUTTER_VERSION}-stable.zip"
+          echo "${FLUTTER_MACOS_ARM64_SHA256}  $RUNNER_TEMP/flutter.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/flutter.zip" -d "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/flutter.zip"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Build iOS (no code signing)
+        run: flutter build ios --release --no-codesign

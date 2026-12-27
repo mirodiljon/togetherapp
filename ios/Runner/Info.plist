@@ -27,7 +27,37 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Together uses the microphone when you record a voice message.</string>
+	<string>Together ovozli xabar yozganingizda va qo'ng'iroq paytida mikrofondan foydalanadi.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Together joylashuvingizni juftingiz bilan ulashish uchun undan foydalanadi.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Together ilova yopiq paytda ham joylashuvingizni juftingizga ko'rsatish uchun undan foydalanadi.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Together storis va rasm qo'yganingizda galereyangizdagi suratlardan foydalanadi.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Together storis yoki rasmga olmoqchi bo'lganingizda kameradan foydalanadi.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Together ilovani ochganingizda Face ID bilan qulfni tekshiradi.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>audio</string>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.example.together.login</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>together</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
