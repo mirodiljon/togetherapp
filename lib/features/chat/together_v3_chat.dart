@@ -32,6 +32,7 @@ class TogetherV3Chat extends StatefulWidget {
     required this.partnerOpenAt,
     required this.currentUserId,
     this.voiceEnabled = false,
+    this.onCall,
     this.api,
     this.recorder,
     this.output,
@@ -51,6 +52,9 @@ class TogetherV3Chat extends StatefulWidget {
 
   /// Whether voice messages can be made here. Received ones always play.
   final bool voiceEnabled;
+
+  /// Starts an audio call. Null when the call part is switched off.
+  final VoidCallback? onCall;
 
   /// Tests pass their own.
   final ChatApi? api;
@@ -436,6 +440,7 @@ class _TogetherV3ChatState extends State<TogetherV3Chat>
                 onBack: widget.onBack,
                 onToggleImportant: () =>
                     unawaited(_chat.setImportantOnly(!_chat.importantOnly)),
+                onCall: widget.onCall,
               ),
               Expanded(child: Builder(builder: _messages)),
             ],

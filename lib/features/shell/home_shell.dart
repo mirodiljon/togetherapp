@@ -19,6 +19,10 @@ import '../arrival/arrival_place.dart';
 import '../arrival/arrival_places.dart';
 import '../arrival/arrival_places_screen.dart';
 import '../arrival/arrival_watch.dart';
+import '../call/call_controller.dart';
+import '../call/call_screen.dart';
+import '../call/call_signaling.dart';
+import '../call/voice_peer.dart';
 import '../location/location_controller.dart';
 import '../location/location_screen.dart';
 import '../location/location_sharing_service.dart';
@@ -106,6 +110,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   );
   final GlassController _glass = GlassController();
 
+  /// The audio call, when the pair and the part are both there. Built afresh
+  /// for each pair so an old couple's channel never lingers.
+  CallController? _call;
+  String? _callCoupleId;
+
   /// Watches my partner against my arrival places while the app is open.
   final ArrivalWatch _arrivalWatch = ArrivalWatch();
   Timer? _arrivalTimer;
@@ -139,6 +148,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (userId != null) _notifications.start(userId);
     _presence.resume();
     _startArrivalWatch();
+    _syncCall();
     unawaited(_takeTapped());
   }
 
@@ -159,6 +169,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _extras.dispose();
     _presence.dispose();
     _notifications.dispose();
+    _call?.removeListener(_onCallChanged);
+    _call?.dispose();
     _session.dispose();
     _glass.dispose();
     super.dispose();
@@ -174,7 +186,46 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _hearts.check();
     _updatePhone();
     _startArrivalWatch();
+    _syncCall();
     _openTapped();
+  }
+
+  /// Builds, keeps or drops the call controller as the pair and the switch
+  /// change. A new pair gets a fresh one so no old channel is left open.
+  void _syncCall() {
+    final coupleId = _session.coupleId;
+    final userId = _session.userId;
+    final wanted =
+        coupleId != null &&
+        userId != null &&
+        widget.features.isActive(AppFeature.audioCall);
+    if (!wanted) {
+      if (_call != null) {
+        _call!.removeListener(_onCallChanged);
+        _call!.dispose();
+        _call = null;
+        _callCoupleId = null;
+      }
+      return;
+    }
+    if (_call != null && _callCoupleId == coupleId) {
+      _call!.setPeerName(_session.partnerName);
+      return;
+    }
+    _call?.removeListener(_onCallChanged);
+    _call?.dispose();
+    final controller = CallController(
+      SupabaseCallSignaling(widget.client, coupleId: coupleId, userId: userId),
+      WebRtcVoicePeer.new,
+    )..setPeerName(_session.partnerName);
+    controller.addListener(_onCallChanged);
+    _call = controller;
+    _callCoupleId = coupleId;
+    unawaited(controller.start());
+  }
+
+  void _onCallChanged() {
+    if (mounted) setState(() {});
   }
 
   /// What Android shows while the app itself is not on the screen.
@@ -266,6 +317,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     });
     _updatePhone();
     _startArrivalWatch();
+    _syncCall();
   }
 
   /// Starts (or restarts) the arrival watch when the feature is on and the app
@@ -714,6 +766,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         partnerOpenAt: _presence.partnerOpenAt,
         currentUserId: userId,
         voiceEnabled: widget.features.isActive(AppFeature.voiceMessages),
+        onCall: _call != null ? () => unawaited(_call!.placeCall(partnerName)) : null,
       ),
       HomeTab.location => LocationScreen(
         key: ValueKey('location-$coupleId'),
@@ -797,12 +850,24 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           );
         }
 
-        return PopScope(
-          canPop: _tab == HomeTab.home,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _select(HomeTab.home);
-          },
-          child: Scaffold(
+        final call = _call;
+        final onCall =
+            call != null && call.phase != CallPhase.idle
+            ? Positioned.fill(
+                child: CallScreen(
+                  controller: call,
+                  partnerAvatarUrl: _session.partnerAvatarUrl ?? '',
+                ),
+              )
+            : null;
+        return Stack(
+          children: [
+            PopScope(
+              canPop: _tab == HomeTab.home,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) _select(HomeTab.home);
+              },
+              child: Scaffold(
             // The pages go on under the bar, or it would have nothing to show.
             // Each of them leaves room for it at its end.
             extendBody: true,
@@ -826,6 +891,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ),
             bottomNavigationBar: _navigation(context),
           ),
+            ),
+            ?onCall,
+          ],
         );
       },
     );

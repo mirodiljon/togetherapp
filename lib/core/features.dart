@@ -27,6 +27,11 @@ enum AppFeature {
   /// phone while the app is open, so it needs no server part.
   arrivalNotice(null, needsPhone: true),
 
+  /// Audio calls between the two phones. The sound goes straight between them
+  /// and the setup rides on Realtime, so it needs no server table; it does
+  /// need the microphone, so it is a phone-only part.
+  audioCall(null, needsPhone: true),
+
   /// Stories: a photo or a few words for my partner, gone after a day. Hidden
   /// until the server has its table.
   stories('stories'),

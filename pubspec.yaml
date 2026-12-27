@@ -51,6 +51,7 @@ dependencies:
   battery_plus: ^7.1.2
   local_auth: ^3.0.4
   crypto: ^3.0.8
+  flutter_webrtc: ^1.8.0
 
 dev_dependencies:
   flutter_test:

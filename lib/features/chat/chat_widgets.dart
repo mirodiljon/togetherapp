@@ -34,6 +34,7 @@ class ChatHeader extends StatelessWidget {
     required this.importantOnly,
     required this.onBack,
     required this.onToggleImportant,
+    this.onCall,
   });
 
   final String partnerName;
@@ -43,6 +44,9 @@ class ChatHeader extends StatelessWidget {
   final bool importantOnly;
   final VoidCallback onBack;
   final VoidCallback onToggleImportant;
+
+  /// Starts an audio call. Null when the call part is switched off.
+  final VoidCallback? onCall;
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +98,12 @@ class ChatHeader extends StatelessWidget {
                 ],
               ),
             ),
+            if (onCall != null)
+              IconButton(
+                onPressed: onCall,
+                icon: const Icon(Icons.call_rounded),
+                tooltip: tr(context, uz: 'Qo‘ng‘iroq', en: 'Call'),
+              ),
             IconButton(
               onPressed: onToggleImportant,
               isSelected: importantOnly,

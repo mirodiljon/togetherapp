@@ -251,6 +251,7 @@ class SettingsV3Screen extends StatelessWidget {
     AppFeature.voiceMessages,
     AppFeature.arrivalNotice,
     AppFeature.stories,
+    AppFeature.audioCall,
     AppFeature.closedNotifications,
     AppFeature.homeWidget,
     AppFeature.glassBar,
@@ -649,6 +650,20 @@ class _FeatureItem extends StatelessWidget {
         en:
             'Share a photo or a few words with your partner alone. '
             'It disappears on its own after 24 hours.',
+      ),
+    ),
+    AppFeature.audioCall => (
+      Icons.call_outlined,
+      tr(context, uz: 'Audio qo‘ng‘iroq', en: 'Audio call'),
+      tr(
+        context,
+        uz:
+            'Suhbatdan juftingizga ovozli qo‘ng‘iroq qilasiz. Ovoz to‘g‘ridan '
+            'to‘g‘ri ikki telefon orasida yuradi, ikkala ilova ochiq bo‘lishi '
+            'kerak.',
+        en:
+            'Call your partner by voice from the chat. The sound goes straight '
+            'between the two phones, and both apps need to be open.',
       ),
     ),
     AppFeature.closedNotifications => (
