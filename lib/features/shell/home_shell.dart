@@ -31,6 +31,8 @@ import '../home/together_v3_home.dart';
 import '../home_widget/home_widget.dart';
 import '../memories/memories_api.dart';
 import '../memories/together_v3_memories.dart';
+import '../stories/stories_api.dart';
+import '../stories/together_v3_stories.dart';
 import '../notifications/app_notifications_controller.dart';
 import '../notifications/closed_app_news.dart';
 import '../notifications/closed_news_card.dart';
@@ -662,6 +664,22 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         onDiary: () => _openDiary(DiaryTab.shared),
         onNotes: () => _openDiary(DiaryTab.private),
         onLocation: () => _select(HomeTab.location),
+        stories: (coupleId != null &&
+                widget.features.isActive(AppFeature.stories))
+            ? StoriesStrip(
+                key: ValueKey('stories-$coupleId'),
+                api: SupabaseStoriesApi(
+                  widget.client,
+                  coupleId: coupleId,
+                  userId: userId,
+                ),
+                currentUserId: userId,
+                userName:
+                    _session.userName ?? tr(context, uz: 'Siz', en: 'You'),
+                partnerName: partnerName,
+                onReply: () => _select(HomeTab.chat),
+              )
+            : null,
         cards: [
           if (_session.isPaired && ClosedNewsCard.isNeeded(widget.features))
             ClosedNewsCard(features: widget.features),

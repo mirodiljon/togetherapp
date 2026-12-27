@@ -39,6 +39,7 @@ class TogetherV3Home extends StatelessWidget {
     required this.onDiary,
     required this.onNotes,
     required this.onLocation,
+    this.stories,
     this.cards = const [],
   });
 
@@ -66,6 +67,9 @@ class TogetherV3Home extends StatelessWidget {
   final VoidCallback onDiary;
   final VoidCallback onNotes;
   final VoidCallback onLocation;
+
+  /// The stories row, or null when stories are off or the server lacks them.
+  final Widget? stories;
 
   /// The optional parts. Each leaves its own space below, or takes none.
   final List<Widget> cards;
@@ -115,6 +119,11 @@ class TogetherV3Home extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(side, 0, side, 12),
               sliver: SliverToBoxAdapter(child: _couple(context)),
             ),
+            if (stories case final strip?)
+              SliverPadding(
+                padding: const EdgeInsets.only(bottom: 12),
+                sliver: SliverToBoxAdapter(child: strip),
+              ),
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: side),
               sliver: SliverList.list(children: cards),

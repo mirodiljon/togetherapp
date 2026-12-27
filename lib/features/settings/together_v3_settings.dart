@@ -250,6 +250,7 @@ class SettingsV3Screen extends StatelessWidget {
     AppFeature.wishList,
     AppFeature.voiceMessages,
     AppFeature.arrivalNotice,
+    AppFeature.stories,
     AppFeature.closedNotifications,
     AppFeature.homeWidget,
     AppFeature.glassBar,
@@ -635,6 +636,19 @@ class _FeatureItem extends StatelessWidget {
         en:
             'Tells you when your partner reaches a place you set (home, work). '
             'The places stay on this phone and it works while the app is open.',
+      ),
+    ),
+    AppFeature.stories => (
+      Icons.auto_stories_outlined,
+      tr(context, uz: 'Storis', en: 'Stories'),
+      tr(
+        context,
+        uz:
+            'Rasm yoki bir-ikki og‘iz so‘zni faqat juftingizga ko‘rsatasiz. '
+            '24 soatdan keyin o‘zi yo‘qoladi.',
+        en:
+            'Share a photo or a few words with your partner alone. '
+            'It disappears on its own after 24 hours.',
       ),
     ),
     AppFeature.closedNotifications => (

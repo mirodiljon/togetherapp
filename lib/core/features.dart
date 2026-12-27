@@ -27,6 +27,10 @@ enum AppFeature {
   /// phone while the app is open, so it needs no server part.
   arrivalNotice(null, needsPhone: true),
 
+  /// Stories: a photo or a few words for my partner, gone after a day. Hidden
+  /// until the server has its table.
+  stories('stories'),
+
   /// The bar at the bottom looks like glass. Without it the bar is plain.
   glassBar(null, needsPhone: true);
 
